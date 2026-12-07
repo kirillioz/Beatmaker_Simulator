@@ -1,0 +1,143 @@
+using System;
+using TMPro;
+using UnityEngine;
+using UnityEngine.UI;
+
+public class NoteMatrixToolbarUI : MonoBehaviour
+{
+    public NoteMatrixTool CurrentTool { get; private set; } = NoteMatrixTool.Draw;
+
+    public event Action<NoteMatrixTool> OnToolChanged;
+
+    [SerializeField] private Button _btnDraw;
+    [SerializeField] private Button _btnDelete;
+    [SerializeField] private Image _imageDraw;
+    [SerializeField] private Image _imageDelete;
+    [SerializeField] private TextMeshProUGUI _textDraw;
+    [SerializeField] private TextMeshProUGUI _textDelete;
+
+    [SerializeField] private SnapMenuUI _snapMenu;
+    [SerializeField] private Button _btnSnapMenu;
+    [SerializeField] private TextMeshProUGUI _textSnap;
+    public GridSnapMode CurrentSnap { get; private set; } = GridSnapMode.Sixteenth;
+    public event Action<GridSnapMode> OnSnapChanged;
+
+    [Header("Кнопка и меню Scale")]
+    [SerializeField] private Button _btnScale;
+    [SerializeField] private TextMeshProUGUI _textScale;
+    [SerializeField] private ScaleMenuUI _scaleMenu;
+    public event Action<MidiRootNote, MusicalScale> OnScaleChanged;
+
+    [Header("Цвета надписей")]
+    [SerializeField] private Color _textActiveColor;
+    [SerializeField] private Color _textInactiveColor;
+    [Header("Кнопка Clear")]
+    [SerializeField] private Button _btnClear;
+
+    public event Action OnClearClicked;
+
+    private void Awake()
+    {
+        _btnDraw.onClick.AddListener(HandleDrawClicked);
+        _btnDelete.onClick.AddListener(HandleDeleteClicked);
+        _btnClear.onClick.AddListener(HandleClearClicked);
+        _btnSnapMenu.onClick.AddListener(HandleSnapModeCLicked);
+
+        _snapMenu.OnSnapSelected += HandleSnapSelected;
+
+        _btnScale.onClick.AddListener(HandleScaleButtonClicked);
+        _scaleMenu.OnScaleSelected += HandleScaleSelected;
+
+        SelectTool(NoteMatrixTool.Draw);
+        UpdateScaleText(MusicalScale.Off);
+    }
+
+    private void OnDestroy()
+    {
+        _btnDraw.onClick.RemoveListener(HandleDrawClicked);
+        _btnDelete.onClick.RemoveListener(HandleDeleteClicked);
+        _btnClear.onClick.RemoveListener(HandleClearClicked);
+
+        _snapMenu.OnSnapSelected -= HandleSnapSelected;
+
+        _btnSnapMenu.onClick.RemoveListener(HandleSnapModeCLicked);
+
+        _btnScale.onClick.RemoveListener(HandleScaleButtonClicked);
+        _scaleMenu.OnScaleSelected -= HandleScaleSelected;
+    }
+
+    public void SelectTool(NoteMatrixTool tool)
+    {
+        CurrentTool = tool;
+
+        bool isDraw = (tool == NoteMatrixTool.Draw);
+
+        _textDraw.color = isDraw ? _textActiveColor : _textInactiveColor;
+
+        _textDelete.color = isDraw ? _textInactiveColor : _textActiveColor;
+
+        OnToolChanged?.Invoke(CurrentTool);
+    }
+
+    private void HandleDrawClicked()
+    {
+        SelectTool(NoteMatrixTool.Draw);
+    }
+
+    private void HandleDeleteClicked()
+    {
+        SelectTool(NoteMatrixTool.Delete);
+    }
+
+    private void HandleClearClicked()
+    {
+        OnClearClicked?.Invoke();
+    }
+
+    private void HandleSnapModeCLicked()
+    {
+        _snapMenu.Toggle();
+    }
+
+    private void HandleSnapSelected(GridSnapMode mode)
+    {
+        CurrentSnap = mode;
+        UpdateSnapText(mode);
+
+        _textSnap.color = (mode != GridSnapMode.None) ? _textActiveColor : _textInactiveColor;
+
+        OnSnapChanged?.Invoke(CurrentSnap);
+
+    }
+
+    private void UpdateSnapText(GridSnapMode mode)
+    {
+        switch (mode)
+        {
+            case GridSnapMode.None: _textSnap.text = "SNAP: NONE"; break;
+            case GridSnapMode.Bar: _textSnap.text = "SNAP: 1/1"; break;
+            case GridSnapMode.Quarter: _textSnap.text = "SNAP: 1/4"; break;
+            case GridSnapMode.Eighth: _textSnap.text = "SNAP: 1/8"; break;
+            case GridSnapMode.Sixteenth: _textSnap.text = "SNAP: 1/16"; break;
+            case GridSnapMode.Triplet: _textSnap.text = "SNAP: 1/3T"; break;
+            case GridSnapMode.Sextuplet: _textSnap.text = "SNAP: 1/6T"; break;
+        }
+    }
+
+    private void HandleScaleButtonClicked()
+    {
+        _scaleMenu.Toggle(); // Вот теперь по клику меню будет открываться и закрываться!
+    }
+
+    private void HandleScaleSelected(MidiRootNote root, MusicalScale scale)
+    {
+        UpdateScaleText(scale);
+        OnScaleChanged?.Invoke(root, scale);
+    }
+
+    private void UpdateScaleText(MusicalScale scale)
+    {
+        _textScale.text = "SCALE";
+        _textScale.color = (scale != MusicalScale.Off) ? _textActiveColor : _textInactiveColor;
+    }
+}

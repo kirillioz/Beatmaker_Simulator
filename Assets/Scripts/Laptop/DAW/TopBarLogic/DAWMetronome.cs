@@ -1,0 +1,144 @@
+using System;
+using Unity.VisualScripting;
+using UnityEngine;
+using UnityEngine.InputSystem;
+
+public class DAWMetronome : MonoBehaviour
+{
+    [SerializeField] private AudioSource _audioSource;
+    [SerializeField] private float _bpm = 90f;
+    [SerializeField] private bool _isMetronomeEnabled = false;  
+    private double _durationSingleBeat;
+    private double _nextBeatDspTime;
+    private bool _isPlaying = false;
+    public static Action<int> OnStepTick;
+    private double _durationSingleStep;
+    private int _currentStep = 0;
+    private int _startStep = 0;
+    private const double LOOKAHEAD_TIME = 0.035;
+    private double _nextVisualStepDspTime;
+    private int _visualStep = 0;
+
+    public static event Action<int, double> OnStepScheduled;
+    public static Action<int> OnStepSeeked;
+
+
+    private void Start()
+    {
+        UpdateBpm(DAW_Bpm.CurrentBpm);
+    }
+
+    public void OnEnable()
+    {
+        if (PatternManager.Instance != null)
+            PatternManager.Instance.OnPatternSelected += HandlePatternChanged;
+
+        DAWTransportController.OnPlayStarted += OnPlay;
+        DAWTransportController.OnPlayStopped += OnStop;
+
+        DAW_Bpm.OnBpmChanged += UpdateBpm;
+
+        StepRulerUI.OnStepSeekRequested += SeekToStep;
+    }
+
+    private void OnDisable()
+    {
+        if (PatternManager.Instance != null)
+            PatternManager.Instance.OnPatternSelected -= HandlePatternChanged;
+
+        DAWTransportController.OnPlayStarted -= OnPlay;
+        DAWTransportController.OnPlayStopped -= OnStop;
+
+        DAW_Bpm.OnBpmChanged -= UpdateBpm;
+
+        StepRulerUI.OnStepSeekRequested -= SeekToStep;
+    }
+
+    private void OnPlay()
+    {
+        _isPlaying = true;
+        double startTime = AudioSettings.dspTime + LOOKAHEAD_TIME;
+        _nextBeatDspTime = startTime;
+        _nextVisualStepDspTime = startTime;
+
+        // Всегда начинаем именно с сохраненной точки старта:
+        _currentStep = _startStep;
+        _visualStep = _startStep;
+
+        OnStepTick?.Invoke(_visualStep);
+    }
+
+    private void OnStop()
+    {
+        _isPlaying = false;
+        _audioSource.Stop();
+
+        // Возвращаем курсор обратно на точку старта:
+        _currentStep = _startStep;
+        _visualStep = _startStep;
+
+        OnStepTick?.Invoke(_startStep);
+    }
+
+    private void Update()
+    {
+        if (!_isPlaying) return;
+        double currentDsp = AudioSettings.dspTime;
+        int totalSteps = PatternManager.Instance?.CurrentPattern?.StepCount ?? 16;
+
+        if (Keyboard.current != null && Keyboard.current.mKey.wasPressedThisFrame)
+        {
+            _isMetronomeEnabled = !_isMetronomeEnabled;
+        }
+
+        while (currentDsp + LOOKAHEAD_TIME >= _nextBeatDspTime)
+        {
+            if (_isMetronomeEnabled && (_currentStep % 4 == 0))
+            {
+                _audioSource.PlayScheduled(_nextBeatDspTime);
+            }
+
+            OnStepScheduled?.Invoke(_currentStep, _nextBeatDspTime);
+            _nextBeatDspTime += _durationSingleStep;
+            _currentStep = (_currentStep + 1) % totalSteps;
+        }
+
+        while (currentDsp >= _nextVisualStepDspTime)
+        {
+            OnStepTick?.Invoke(_visualStep);
+            _nextVisualStepDspTime += _durationSingleStep;
+            _visualStep = (_visualStep + 1) % totalSteps;
+        }
+    }
+
+    private void UpdateBpm(float newBpm)
+    {
+        _bpm = newBpm;
+        _durationSingleBeat = 60.0 / _bpm;
+        _durationSingleStep = 15.0 / _bpm;
+    }
+
+    public void SeekToStep(int targetStep)
+    {
+        int totalSteps = PatternManager.Instance?.CurrentPattern?.StepCount ?? 16;
+        int clampedStep = Mathf.Clamp(targetStep, 0, Mathf.Max(0, totalSteps - 1));
+
+        _currentStep = clampedStep;
+        _visualStep = clampedStep;
+        _startStep = clampedStep;
+
+        // Выравниваем время следующего тика, чтобы не было заикания:
+        double nextTime = AudioSettings.dspTime + LOOKAHEAD_TIME;
+        _nextBeatDspTime = nextTime;
+        _nextVisualStepDspTime = nextTime;
+
+        // Сразу двигаем желтый курсор на выбранный шаг:
+        OnStepTick?.Invoke(_visualStep);
+    }
+
+    private void HandlePatternChanged(PatternData pattern)
+    {
+        _startStep = 0;
+        SeekToStep(0);
+    }
+}

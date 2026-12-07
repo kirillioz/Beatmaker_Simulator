@@ -1,5 +1,4 @@
 using System;
-using Unity.VisualScripting;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
@@ -84,7 +83,11 @@ public class DAWMetronome : MonoBehaviour
     {
         if (!_isPlaying) return;
         double currentDsp = AudioSettings.dspTime;
-        int totalSteps = PatternManager.Instance?.CurrentPattern?.StepCount ?? 16;
+        PatternData currentPattern = PatternManager.Instance?.CurrentPattern;
+
+        int totalSteps = currentPattern?.StepCount ?? PatternData.DEFAULT_STEPS;
+
+        int swingPercent = currentPattern?.SwingPercent ?? PatternData.DEFAULT_SWING_PERCENT; // если нулл то используй дефолтное значение
 
         if (Keyboard.current != null && Keyboard.current.mKey.wasPressedThisFrame)
         {
@@ -99,14 +102,32 @@ public class DAWMetronome : MonoBehaviour
             }
 
             OnStepScheduled?.Invoke(_currentStep, _nextBeatDspTime);
-            _nextBeatDspTime += _durationSingleStep;
+
+            double stepInterval = SwingTimingCalculator.GetIntervalToNextStep
+                (
+                    _currentStep,
+                    totalSteps,
+                    _durationSingleStep,
+                    swingPercent
+                );
+
+            _nextBeatDspTime += stepInterval;
             _currentStep = (_currentStep + 1) % totalSteps;
         }
 
         while (currentDsp >= _nextVisualStepDspTime)
         {
             OnStepTick?.Invoke(_visualStep);
-            _nextVisualStepDspTime += _durationSingleStep;
+
+            double stepInterval = SwingTimingCalculator.GetIntervalToNextStep
+                (
+                    _visualStep,
+                    totalSteps,
+                    _durationSingleStep,
+                    swingPercent
+                );
+
+            _nextVisualStepDspTime += stepInterval;
             _visualStep = (_visualStep + 1) % totalSteps;
         }
     }
@@ -120,7 +141,7 @@ public class DAWMetronome : MonoBehaviour
 
     public void SeekToStep(int targetStep)
     {
-        int totalSteps = PatternManager.Instance?.CurrentPattern?.StepCount ?? 16;
+        int totalSteps = PatternManager.Instance?.CurrentPattern?.StepCount ?? PatternData.DEFAULT_STEPS;
         int clampedStep = Mathf.Clamp(targetStep, 0, Mathf.Max(0, totalSteps - 1));
 
         _currentStep = clampedStep;

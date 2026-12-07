@@ -11,6 +11,13 @@ public class PatternData
     public const int TICKS_PER_BEAT = 960;
     public const int TICKS_PER_STEP = TICKS_PER_BEAT / 4; // 240
 
+    public const int MIN_SWING_PERCENT = 50;
+    public const int MAX_SWING_PERCENT = 75;
+    public const int DEFAULT_SWING_PERCENT = 50;
+
+    [SerializeField] private int _swingPercent = DEFAULT_SWING_PERCENT;
+    public int SwingPercent => _swingPercent;
+
     public string Name { get; set; }
     public int StepCount { get; private set; }
 
@@ -95,6 +102,11 @@ public class PatternData
         if (trackIndex < 0 || trackIndex >= _tracks.Length) return null;
 
         else return _tracks[trackIndex];
+    }
+
+    public void SetSwingPercent(int percent)
+    {
+        _swingPercent = Mathf.Clamp(percent, MIN_SWING_PERCENT, MAX_SWING_PERCENT);
     }
 }
 

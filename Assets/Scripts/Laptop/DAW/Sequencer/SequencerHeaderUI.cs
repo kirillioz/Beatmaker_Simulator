@@ -22,6 +22,10 @@ public class SequencerHeaderUI : MonoBehaviour
     [SerializeField] private Button _btnStepDec;
     [SerializeField] private Button _btnStepInc;
     [SerializeField] private TMP_Text _stepCountText;
+    [Header("Swing UI")]
+    [SerializeField] private Button _btnSwingDec;
+    [SerializeField] private Button _btnSwingInc;
+    [SerializeField] private TMP_Text _swingValueText;
 
     [Header("Settings")]
     [SerializeField] private int _currentSteps = 16;
@@ -53,6 +57,9 @@ public class SequencerHeaderUI : MonoBehaviour
         _patternButton?.onClick.AddListener(OnPatternButtonClicked);
         _btnStepDec?.onClick.AddListener(OnDecClicked);
         _btnStepInc?.onClick.AddListener(OnIncClicked);
+
+        _btnSwingDec?.onClick.AddListener(OnSwingDecClicked);
+        _btnSwingInc?.onClick.AddListener(OnSwingIncClicked);
     }
 
     private void OnDisable()
@@ -63,11 +70,16 @@ public class SequencerHeaderUI : MonoBehaviour
         _patternButton?.onClick.RemoveListener(OnPatternButtonClicked);
         _btnStepDec?.onClick.RemoveListener(OnDecClicked);
         _btnStepInc?.onClick.RemoveListener(OnIncClicked);
+
+        _btnSwingDec?.onClick.RemoveListener(OnSwingDecClicked);
+        _btnSwingInc?.onClick.RemoveListener(OnSwingIncClicked);
     }
 
     private void OnPatternButtonClicked() => _menu?.ToggleMenu();
     private void OnDecClicked() => ChangeSteps(-1);
     private void OnIncClicked() => ChangeSteps(1);
+    private void OnSwingDecClicked() => ChangeSwing(-1);
+    private void OnSwingIncClicked() => ChangeSwing(1);
 
     public void UpdateHeaderUI(PatternData patternData)
     {
@@ -78,6 +90,8 @@ public class SequencerHeaderUI : MonoBehaviour
 
         _currentSteps = patternData.StepCount;
         UpdateStepText();
+
+        UpdateSwingText(patternData.SwingPercent);
     }
 
     private void ChangeSteps(int direction)
@@ -96,5 +110,24 @@ public class SequencerHeaderUI : MonoBehaviour
     {
         if (_stepCountText != null)
             _stepCountText.text = _currentSteps.ToString();
+    }
+
+    private void ChangeSwing(int direction)
+    {
+        PatternData currentPattern = _manager.CurrentPattern;
+
+        if (currentPattern == null) return;
+
+        int newSwing = currentPattern.SwingPercent + direction;
+
+        currentPattern.SetSwingPercent(newSwing);
+
+        UpdateSwingText(currentPattern.SwingPercent);
+    }
+
+    private void UpdateSwingText(int value)
+    {
+        if (_swingValueText != null)
+            _swingValueText.text = value.ToString();
     }
 }

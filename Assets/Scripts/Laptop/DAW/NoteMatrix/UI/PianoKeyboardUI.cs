@@ -1,4 +1,5 @@
 using UnityEngine;
+using TMPro;
 
 public class PianoKeyboardUI : MonoBehaviour
 {
@@ -9,6 +10,8 @@ public class PianoKeyboardUI : MonoBehaviour
     [SerializeField] private Sprite _blackKeyLeftSprite;
     [SerializeField] private Sprite _blackKeyMidSprite;
     [SerializeField] private Sprite _blackKeyRightSprite;
+
+    [SerializeField] private TMP_FontAsset _noteLabelFont;
 
     private const int KEY_HEIGHT = 18;
 
@@ -77,6 +80,49 @@ public class PianoKeyboardUI : MonoBehaviour
 
             rect.sizeDelta = new Vector2(60f, KEY_HEIGHT);
             rect.anchoredPosition = new Vector2(0f, i * KEY_HEIGHT);
+
+            CreateNoteLabel(keyObj.transform, i, isBlack);
         }
+    }
+
+
+    private void CreateNoteLabel(Transform keyTransform, int noteIndex, bool isBlack)
+    {
+        GameObject labelObj = new GameObject(
+            $"Label_{MidiHelper.GetNoteName(noteIndex)}",
+            typeof(RectTransform),
+            typeof(CanvasRenderer),
+            typeof(TextMeshProUGUI)
+        );
+
+        labelObj.transform.SetParent(keyTransform, false);
+
+        TextMeshProUGUI label = labelObj.GetComponent<TextMeshProUGUI>();
+
+        label.text = MidiHelper.GetNoteName(noteIndex);
+        label.font = _noteLabelFont;
+        label.fontSize = 11f;
+
+        // Цвет зависит от типа клавиши
+        label.color = isBlack
+            ? Color.white
+            : new Color(0.15f, 0.15f, 0.15f);
+
+        // Выравнивание текста влево
+        label.alignment = TextAlignmentOptions.MidlineLeft;
+
+        label.raycastTarget = false;
+        label.enableWordWrapping = false;
+
+        RectTransform labelRect = label.rectTransform;
+
+        labelRect.anchorMin = Vector2.zero;
+        labelRect.anchorMax = Vector2.one;
+
+        labelRect.offsetMin = Vector2.zero;
+        labelRect.offsetMax = Vector2.zero;
+
+        // Отступ от левого края клавиши
+        label.margin = new Vector4(4f, 0f, 0f, 0f);
     }
 }

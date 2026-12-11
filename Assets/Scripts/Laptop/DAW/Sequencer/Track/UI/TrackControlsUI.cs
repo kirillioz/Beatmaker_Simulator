@@ -18,8 +18,8 @@ public class TrackControlsUI : MonoBehaviour
     [SerializeField] private Sprite _soloOnSprite;
 
     [Header("Крутилки")]
-    [SerializeField] private TrackKnob _knobPan;
-    [SerializeField] private TrackKnob _knobVol;
+    [SerializeField] private TrackPanKnob _knobPan;
+    [SerializeField] private TrackVolumeKnob _knobVol;
 
     [Header("Имя сэмпла и Индикатор")]
     [SerializeField] private Button _btnSampleName;

@@ -112,7 +112,7 @@ public class PianoKeyboardUI : MonoBehaviour
         label.alignment = TextAlignmentOptions.MidlineLeft;
 
         label.raycastTarget = false;
-        label.enableWordWrapping = false;
+        label.textWrappingMode = TextWrappingModes.NoWrap;
 
         RectTransform labelRect = label.rectTransform;
 

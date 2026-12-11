@@ -23,9 +23,7 @@ public class SequencerHeaderUI : MonoBehaviour
     [SerializeField] private Button _btnStepInc;
     [SerializeField] private TMP_Text _stepCountText;
     [Header("Swing UI")]
-    [SerializeField] private Button _btnSwingDec;
-    [SerializeField] private Button _btnSwingInc;
-    [SerializeField] private TMP_Text _swingValueText;
+    [SerializeField] private SwingKnob _swingKnob;
 
     [Header("Settings")]
     [SerializeField] private int _currentSteps = 16;
@@ -58,8 +56,8 @@ public class SequencerHeaderUI : MonoBehaviour
         _btnStepDec?.onClick.AddListener(OnDecClicked);
         _btnStepInc?.onClick.AddListener(OnIncClicked);
 
-        _btnSwingDec?.onClick.AddListener(OnSwingDecClicked);
-        _btnSwingInc?.onClick.AddListener(OnSwingIncClicked);
+        if (_swingKnob != null)
+            _swingKnob.OnValueChanged += HandleSwingChanged;
     }
 
     private void OnDisable()
@@ -71,15 +69,13 @@ public class SequencerHeaderUI : MonoBehaviour
         _btnStepDec?.onClick.RemoveListener(OnDecClicked);
         _btnStepInc?.onClick.RemoveListener(OnIncClicked);
 
-        _btnSwingDec?.onClick.RemoveListener(OnSwingDecClicked);
-        _btnSwingInc?.onClick.RemoveListener(OnSwingIncClicked);
+        if (_swingKnob != null)
+            _swingKnob.OnValueChanged -= HandleSwingChanged;
     }
 
     private void OnPatternButtonClicked() => _menu?.ToggleMenu();
     private void OnDecClicked() => ChangeSteps(-1);
     private void OnIncClicked() => ChangeSteps(1);
-    private void OnSwingDecClicked() => ChangeSwing(-1);
-    private void OnSwingIncClicked() => ChangeSwing(1);
 
     public void UpdateHeaderUI(PatternData patternData)
     {
@@ -91,7 +87,8 @@ public class SequencerHeaderUI : MonoBehaviour
         _currentSteps = patternData.StepCount;
         UpdateStepText();
 
-        UpdateSwingText(patternData.SwingPercent);
+        if (_swingKnob != null)
+            _swingKnob.SetValueWithoutNotify(patternData.SwingPercent);
     }
 
     private void ChangeSteps(int direction)
@@ -112,22 +109,15 @@ public class SequencerHeaderUI : MonoBehaviour
             _stepCountText.text = _currentSteps.ToString();
     }
 
-    private void ChangeSwing(int direction)
+
+    private void HandleSwingChanged(float value)
     {
+        if (_manager == null) return;
+
         PatternData currentPattern = _manager.CurrentPattern;
 
         if (currentPattern == null) return;
 
-        int newSwing = currentPattern.SwingPercent + direction;
-
-        currentPattern.SetSwingPercent(newSwing);
-
-        UpdateSwingText(currentPattern.SwingPercent);
-    }
-
-    private void UpdateSwingText(int value)
-    {
-        if (_swingValueText != null)
-            _swingValueText.text = value.ToString();
+        currentPattern.SetSwingPercent(Mathf.RoundToInt(value));
     }
 }

@@ -23,10 +23,10 @@ public class ChannelSettingsUI : MonoBehaviour, ICloseable
     [SerializeField] private TextMeshProUGUI _sampleNameText;
     [SerializeField] private UINumberScroller _mixerChannelScroller;
     [SerializeField] private UINoteScroller _rootNoteScroller;
-    [SerializeField] private UIKnob _pitchKnob;
-    [SerializeField] private UIKnob _startKnob;
-    [SerializeField] private UIKnob _lenKnob;
-    [SerializeField] private UIKnob _outKnob;
+    [SerializeField] private SamplePitchKnob _pitchKnob;
+    [SerializeField] private SampleStartKnob _startKnob;
+    [SerializeField] private SampleLengthKnob _lenKnob;
+    [SerializeField] private SampleOutKnob _outKnob;
     [SerializeField] private ChannelWaveformUI _waveformUI;
     [SerializeField] private Button _btnNoteMatrix;
     [SerializeField] private NoteMatrixUI _noteMatrixUI;

@@ -109,8 +109,8 @@ MonoBehaviour:
   _soloBtnImage: {fileID: 7996732643104895108}
   _soloOffSprite: {fileID: 21300000, guid: 5e8147d7a022e7445b4931e5d29758a6, type: 3}
   _soloOnSprite: {fileID: 21300000, guid: 6dea7a474596f75469b9a706c1bfdc8b, type: 3}
-  _knobPan: {fileID: 5847457932483559314}
-  _knobVol: {fileID: 9070255124666531074}
+  _knobPan: {fileID: 3279069681947613641}
+  _knobVol: {fileID: 7499956321203133381}
   _btnSampleName: {fileID: 7499480691880062286}
   _sampleNameText: {fileID: 3395499302925701704}
   _ledIndicator: {fileID: 5344868911489088748}
@@ -1085,6 +1085,7 @@ GameObject:
   - component: {fileID: 7136025098307478003}
   - component: {fileID: 1798915095115483998}
   - component: {fileID: 5847457932483559314}
+  - component: {fileID: 3279069681947613641}
   m_Layer: 0
   m_Name: Knob_Pan
   m_TagString: Untagged
@@ -1177,7 +1178,7 @@ MonoBehaviour:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 548276830660509570}
-  m_Enabled: 1
+  m_Enabled: 0
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: f415c21456afb8f4fba2d20ffe741e34, type: 3}
   m_Name: 
@@ -1193,6 +1194,29 @@ MonoBehaviour:
   _maxAngle: -135
   _knobTitle: PAN
   _displayType: 1
+--- !u!114 &3279069681947613641
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 548276830660509570}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 67fa556115e0db34f8a070cc2565d2d9, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::TrackPanKnob
+  _minValue: -1
+  _maxValue: 1
+  _defaultValue: 0
+  _minAngle: 135
+  _maxAngle: -135
+  _dragSensitivity: 0.005
+  _isDiscrete: 0
+  _stepSize: 1
+  _knobTitle: PAN
+  _displayMode: 3
+  _pointerRect: {fileID: 1193231962927641611}
 --- !u!1 &696218885714471834
 GameObject:
   m_ObjectHideFlags: 0
@@ -3451,6 +3475,7 @@ GameObject:
   - component: {fileID: 3560777169285930937}
   - component: {fileID: 991045065093434405}
   - component: {fileID: 9070255124666531074}
+  - component: {fileID: 7499956321203133381}
   m_Layer: 0
   m_Name: Knob_Vol
   m_TagString: Untagged
@@ -3543,7 +3568,7 @@ MonoBehaviour:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 2356948211883048192}
-  m_Enabled: 1
+  m_Enabled: 0
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: f415c21456afb8f4fba2d20ffe741e34, type: 3}
   m_Name: 
@@ -3559,6 +3584,29 @@ MonoBehaviour:
   _maxAngle: -135
   _knobTitle: VOL
   _displayType: 0
+--- !u!114 &7499956321203133381
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2356948211883048192}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2d6989fc63117104eaf140a55a041f8d, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::TrackVolumeKnob
+  _minValue: 0
+  _maxValue: 1
+  _defaultValue: 0.8
+  _minAngle: 135
+  _maxAngle: -135
+  _dragSensitivity: 0.005
+  _isDiscrete: 0
+  _stepSize: 1
+  _knobTitle: VOL
+  _displayMode: 0
+  _pointerRect: {fileID: 3504992893118713792}
 --- !u!1 &2365078945911329674
 GameObject:
   m_ObjectHideFlags: 0

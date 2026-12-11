@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Unity.VisualScripting;
 using UnityEngine;
 
 public class TrackManager : MonoBehaviour
@@ -12,38 +13,57 @@ public class TrackManager : MonoBehaviour
 
     private void Awake()
     {
-        if (Instance == null) Instance = this;
-        else { Destroy(gameObject); return; }
-
-        if (_trackFactory != null && _trackFactory.TracksContainer != null)
+        if (Instance != null && Instance != this)
         {
-            TrackRow[] existingTracks = _trackFactory.TracksContainer.GetComponentsInChildren<TrackRow>(true);
-            foreach (var track in existingTracks)
-            {
-                RegisterTrack(track);
-            }
+            Destroy(gameObject);
+            return;
         }
+
+        Instance = this;
+
+        if (_trackFactory == null || _trackFactory.TracksContainer == null)
+            return;
+
+        // Важно: без true. Неактивные TrackRow внутри TrackFactory — это пул,
+        // а не дорожки, созданные игроком.
+        TrackRow[] existingTracks =
+            _trackFactory.TracksContainer.GetComponentsInChildren<TrackRow>();
+
+        foreach (TrackRow track in existingTracks)
+        {
+            RegisterTrack(track);
+        }
+    }
+
+    private void OnDestroy()
+    {
+        if (Instance == this)
+            Instance = null;
     }
 
     public void RegisterTrack(TrackRow track)
     {
         if (track == null || _tracks.Contains(track)) return;
 
-        _tracks.Add(track);
-        track.SetTrackIndex(_tracks.Count - 1);
+        int newTrackIndex = _tracks.Count;
+        PatternManager patternManager = PatternManager.Instance;
 
-        // Инициализируем сетку при добавлении в студию
-        if (PatternManager.Instance != null && PatternManager.Instance.CurrentPattern != null)
+        // Если PatternManager уже существует, добавляем запись во все паттерны.
+        // Если он ещё не инициализирован, CreatePattern позже возьмёт Tracks.Count.
+        if (patternManager != null && !patternManager.InsertTrackAt(newTrackIndex))
         {
-            track.UpdateSteps(PatternManager.Instance.CurrentPattern);
+            Debug.LogError(
+                $"Не удалось зарегистрировать дорожку с индексом {newTrackIndex}: " +
+                "структура паттернов не согласована."
+            );
+            return;
         }
 
-        EvaluateAudibility();
-    }
+        _tracks.Add(track);
+        track.SetTrackIndex(newTrackIndex);
+        track.UpdateSteps(patternManager != null ? patternManager.CurrentPattern : null);
 
-    public void EvaluateAudibility()
-    {
-        TrackAudibilityService.UpdateAudibility(_tracks);
+        EvaluateAudibility();
     }
 
     public TrackRow CreateTrackWithSample(BrowserNode audioNode)
@@ -54,9 +74,13 @@ public class TrackManager : MonoBehaviour
         if (trackRow == null) return null;
 
         RegisterTrack(trackRow);
-        trackRow.SetupSample(audioNode);
+        if (!_tracks.Contains(trackRow))
+        {
+            _trackFactory.RecycleTrack(trackRow);
+            return null;
+        }
 
-        // Синхронизируем состояние всех треков и сетки
+        trackRow.SetupSample(audioNode);
         ReindexAndRefresh();
 
         return trackRow;
@@ -64,23 +88,38 @@ public class TrackManager : MonoBehaviour
 
     public void DeleteTrack(TrackRow track)
     {
-        TrackCloningService.Delete(track, _tracks, _trackFactory);
+        bool deleted = TrackCloningService.Delete(
+            track,
+            _tracks,
+            _trackFactory,
+            PatternManager.Instance
+        );
+
+        if (!deleted) return;
+
         ReindexAndRefresh();
         EvaluateAudibility();
     }
 
     public void CloneTrack(TrackRow sourceTrack)
     {
-        TrackRow cloned = TrackCloningService.Clone(sourceTrack, _tracks, _trackFactory);
-        if (cloned != null)
-        {
-            ReindexAndRefresh();
-            EvaluateAudibility();
-        }
+        TrackRow cloned = TrackCloningService.Clone(
+            sourceTrack,
+            _tracks,
+            _trackFactory,
+            PatternManager.Instance
+        );
+
+        if (cloned == null) return;
+
+        ReindexAndRefresh();
+        EvaluateAudibility();
     }
 
     public void HandleTrackSoloRequested(TrackRow activeTrack)
     {
+        if (activeTrack == null || !_tracks.Contains(activeTrack)) return;
+
         bool targetSoloState = !activeTrack.IsSolo;
 
         if (targetSoloState)
@@ -98,11 +137,21 @@ public class TrackManager : MonoBehaviour
         EvaluateAudibility();
     }
 
+    public void EvaluateAudibility()
+    {
+        TrackAudibilityService.UpdateAudibility(_tracks);
+    }
+
     public void ReindexAndRefresh()
     {
-        var pattern = PatternManager.Instance?.CurrentPattern;
+        PatternData pattern = PatternManager.Instance != null
+            ? PatternManager.Instance.CurrentPattern
+            : null;
+
         for (int i = 0; i < _tracks.Count; i++)
         {
+            if (_tracks[i] == null) continue;
+
             _tracks[i].SetTrackIndex(i);
             _tracks[i].UpdateSteps(pattern);
         }
@@ -110,9 +159,12 @@ public class TrackManager : MonoBehaviour
 
     public void RefreshTrack(int index)
     {
-        if (index >= 0 && index < _tracks.Count)
-        {
-            _tracks[index].UpdateSteps(PatternManager.Instance?.CurrentPattern);
-        }
+        if (index < 0 || index >= _tracks.Count) return;
+
+        PatternData pattern = PatternManager.Instance != null
+            ? PatternManager.Instance.CurrentPattern
+            : null;
+
+        _tracks[index].UpdateSteps(pattern);
     }
 }

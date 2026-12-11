@@ -119,12 +119,7 @@ public class ChannelSettingsUI : MonoBehaviour, ICloseable
         _currentTrack = track;
 
         // Обновляем имя сэмпла
-        if (_sampleNameText != null)
-        {
-            _sampleNameText.text = (_currentTrack.CurrentClip != null)
-                ? _currentTrack.CurrentClip.name
-                : "— No Sample —";
-        }
+        UpdateSampleNameVisual(_currentTrack);
 
         UpdateReverseVisuals(_currentTrack.Settings.isReversed);
 
@@ -194,6 +189,21 @@ public class ChannelSettingsUI : MonoBehaviour, ICloseable
 
         _currentTrack = null;
         gameObject.SetActive(false);
+    }
+
+    public void UpdateSampleNameVisual(TrackRow track)
+    {
+        if (track == null ||
+            _currentTrack != track ||
+            _sampleNameText == null)
+            return;
+
+        string sampleName = track.CurrentSampleName;
+
+        _sampleNameText.text =
+            string.IsNullOrWhiteSpace(sampleName)
+                ? "— No Sample —"
+                : sampleName;
     }
 
     private void UnsubscribeAllKnobs()

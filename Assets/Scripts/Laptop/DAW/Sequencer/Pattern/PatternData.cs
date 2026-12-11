@@ -1,112 +1,118 @@
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 
-[System.Serializable]
+[Serializable]
 public class PatternData
 {
     public const int MIN_STEPS = 4;
     public const int MAX_STEPS = 64;
     public const int DEFAULT_STEPS = 16;
-    // поля для логики с триолями и секстолями, чтобы не было бесконечных дробей
+
     public const int TICKS_PER_BEAT = 960;
-    public const int TICKS_PER_STEP = TICKS_PER_BEAT / 4; // 240
+    public const int TICKS_PER_STEP = TICKS_PER_BEAT / 4;
 
     public const int MIN_SWING_PERCENT = 50;
     public const int MAX_SWING_PERCENT = 75;
     public const int DEFAULT_SWING_PERCENT = 50;
 
     [SerializeField] private int _swingPercent = DEFAULT_SWING_PERCENT;
-    public int SwingPercent => _swingPercent;
 
+    private readonly List<PatternTrackData> _tracks;
+
+    public int SwingPercent => _swingPercent;
     public string Name { get; set; }
     public int StepCount { get; private set; }
-
-    private PatternTrackData[] _tracks;
-
-    public int TrackCount => _tracks.Length;
+    public int TrackCount => _tracks.Count;
     public int TotalTicks => StepCount * TICKS_PER_STEP;
 
-    public PatternData(string name, int trackCount = 16, int defaultSteps = DEFAULT_STEPS)
+    // trackCount — количество реально существующих дорожек,
+    // а не размер заранее подготовленного пула GameObject.
+    public PatternData(string name, int trackCount = 0, int defaultSteps = DEFAULT_STEPS)
     {
         Name = name;
-        StepCount = Math.Clamp(defaultSteps, MIN_STEPS, MAX_STEPS);
+        StepCount = Mathf.Clamp(defaultSteps, MIN_STEPS, MAX_STEPS);
 
-        _tracks = new PatternTrackData[trackCount];
-        for (int i = 0; i < trackCount; i++)
+        int safeTrackCount = Mathf.Max(0, trackCount);
+        _tracks = new List<PatternTrackData>(safeTrackCount);
+
+        for (int i = 0; i < safeTrackCount; i++)
         {
-            _tracks[i] = new PatternTrackData();
+            _tracks.Add(new PatternTrackData());
         }
     }
 
     public void SetStep(int trackIndex, int stepIndex, bool state)
     {
         if (!IsValidCoordinate(trackIndex, stepIndex)) return;
+
         _tracks[trackIndex].steps[stepIndex] = state;
     }
 
     public bool GetStep(int trackIndex, int stepIndex)
     {
         if (!IsValidCoordinate(trackIndex, stepIndex)) return false;
+
         return _tracks[trackIndex].steps[stepIndex];
     }
 
     public void SetStepCount(int newCount)
     {
-        StepCount = Math.Clamp(newCount, MIN_STEPS, MAX_STEPS);
+        StepCount = Mathf.Clamp(newCount, MIN_STEPS, MAX_STEPS);
     }
 
     public void ClearTrackSteps(int trackIndex)
     {
-        if (trackIndex < 0 || trackIndex >= _tracks.Length) return;
+        if (!IsValidTrackIndex(trackIndex)) return;
 
-        // Очистка массива на уровне процессора моментально
-        System.Array.Clear(_tracks[trackIndex].steps, 0, _tracks[trackIndex].steps.Length);
-        _tracks[trackIndex].ClearAllNotes();
+        PatternTrackData trackData = _tracks[trackIndex];
+        Array.Clear(trackData.steps, 0, trackData.steps.Length);
+        trackData.ClearAllNotes();
     }
 
-    public void DeleteTrack(int trackIndex)
+    /// <summary>
+    /// Удаляет дорожку и её данные. Индексы следующих дорожек сдвигаются влево.
+    /// </summary>
+    public bool DeleteTrack(int trackIndex)
     {
-        if (trackIndex < 0 || trackIndex >= _tracks.Length) return;
+        if (!IsValidTrackIndex(trackIndex)) return false;
 
-        for (int i = trackIndex; i < _tracks.Length - 1; i++)
-        {
-            _tracks[i] = _tracks[i + 1];
-        }
-
-        // На самое последнее освободившееся место кладем новую чистую дорожку
-        _tracks[_tracks.Length - 1] = new PatternTrackData();
+        _tracks.RemoveAt(trackIndex);
+        return true;
     }
 
-    public void InsertTrack(int trackIndex)
+    /// <summary>
+    /// Вставляет новую пустую дорожку. Индексы следующих дорожек сдвигаются вправо.
+    /// Допустим индекс от 0 до TrackCount включительно.
+    /// </summary>
+    public bool InsertTrack(int trackIndex)
     {
-        if (trackIndex < 0 || trackIndex > _tracks.Length) return;
+        if (trackIndex < 0 || trackIndex > _tracks.Count) return false;
 
-        // Сдвигаем все дорожки вправо (вниз), освобождая место под новую
-        for (int i = _tracks.Length - 1; i > trackIndex; i--)
-        {
-            _tracks[i] = _tracks[i - 1];
-        }
-
-        _tracks[trackIndex] = new PatternTrackData();
-    }
-
-    private bool IsValidCoordinate(int trackIndex, int stepIndex)
-    {
-        // Проверяем физические границы массива шагов (0..64)
-        return trackIndex >= 0 && trackIndex < _tracks.Length &&
-               stepIndex >= 0 && stepIndex < MAX_STEPS;
+        _tracks.Insert(trackIndex, new PatternTrackData());
+        return true;
     }
 
     public PatternTrackData GetTrack(int trackIndex)
     {
-        if (trackIndex < 0 || trackIndex >= _tracks.Length) return null;
+        if (!IsValidTrackIndex(trackIndex)) return null;
 
-        else return _tracks[trackIndex];
+        return _tracks[trackIndex];
     }
 
     public void SetSwingPercent(int percent)
     {
         _swingPercent = Mathf.Clamp(percent, MIN_SWING_PERCENT, MAX_SWING_PERCENT);
     }
-}
 
+    private bool IsValidCoordinate(int trackIndex, int stepIndex)
+    {
+        return IsValidTrackIndex(trackIndex) &&
+               stepIndex >= 0 && stepIndex < MAX_STEPS;
+    }
+
+    private bool IsValidTrackIndex(int trackIndex)
+    {
+        return trackIndex >= 0 && trackIndex < _tracks.Count;
+    }
+}

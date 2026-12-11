@@ -5,8 +5,8 @@ public class TrackAudioPlayer : MonoBehaviour
 {
     private TrackVoicePlayer _voicePlayer;
     private AudioClip _currentAudioClip;
+    private string _currentSampleName = string.Empty;
     private bool _isAudible = true;
-    private bool _ownsClipInstance = false;
 
     private AudioClip _reversedClip;
     private bool _isReversed = false;
@@ -15,16 +15,21 @@ public class TrackAudioPlayer : MonoBehaviour
     private float _pitchKnob = 0f;
 
     public AudioClip CurrentClip => _currentAudioClip;
+    public string CurrentSampleName => _currentSampleName;
 
-    private AudioClip ActiveClip => (_reversedClip != null && _isReversed) ? _reversedClip : _currentAudioClip;
+    private AudioClip ActiveClip =>
+        (_reversedClip != null && _isReversed)
+            ? _reversedClip
+            : _currentAudioClip;
 
     private void Awake()
     {
-        _voicePlayer = GetComponent<TrackVoicePlayer>() ?? gameObject.AddComponent<TrackVoicePlayer>();
+        _voicePlayer = GetComponent<TrackVoicePlayer>();
     }
 
     private void OnDestroy()
     {
+        StopAll();
         ReleaseCurrentClip();
         DeleteReversedClip();
     }
@@ -33,26 +38,40 @@ public class TrackAudioPlayer : MonoBehaviour
 
     public void SetClip(AudioClip clip, string sampleName, bool isOwnedInstance = false)
     {
-        if (_currentAudioClip != clip)
+        // Повторная установка того же AudioClip не должна увеличивать счётчик ссылок.
+        if (_currentAudioClip == clip)
         {
-            ReleaseCurrentClip();
-            DeleteReversedClip();
+            _currentSampleName = sampleName ?? string.Empty;
+
+            // Если этот runtime-клип ранее считался внешним, но теперь передан
+            // как принадлежащий системе, фиксируем владение в реестре.
+            if (clip != null && isOwnedInstance)
+                AudioClipReferenceRegistry.MarkDestroyWhenUnused(clip);
+
+            return;
         }
 
+        // Нельзя продолжать воспроизведение клипа, который сейчас освобождаем.
+        StopAll();
+        ReleaseCurrentClip();
+        DeleteReversedClip();
+
         _currentAudioClip = clip;
-        _ownsClipInstance = isOwnedInstance;
+        _currentSampleName = sampleName ?? string.Empty;
 
         if (_currentAudioClip != null)
-            _currentAudioClip.name = sampleName;
+            AudioClipReferenceRegistry.Acquire(_currentAudioClip, isOwnedInstance);
     }
 
     private void ReleaseCurrentClip()
     {
-        if (_ownsClipInstance && _currentAudioClip != null)
-        {
-            Destroy(_currentAudioClip);
-            _currentAudioClip = null;
-        }
+        if (_currentAudioClip == null)
+            return;
+
+        AudioClip clipToRelease = _currentAudioClip;
+        _currentAudioClip = null;
+
+        AudioClipReferenceRegistry.Release(clipToRelease);
     }
 
     public void PlayScheduled(double dspTime)
@@ -67,13 +86,10 @@ public class TrackAudioPlayer : MonoBehaviour
         _voicePlayer.PlayImmediate(ActiveClip);
     }
 
-    /// Мгновенная остановка всех играющих и запланированных голосов
     public void StopAll()
     {
         if (_voicePlayer != null)
-        {
             _voicePlayer.StopAll();
-        }
     }
 
     public void ApplySettings(TrackSettings settings)
@@ -82,7 +98,6 @@ public class TrackAudioPlayer : MonoBehaviour
         _voicePlayer.SetVolume(settings.outVolume);
         _voicePlayer.SetPan(settings.pan);
 
-        // _voicePlayer.SetPitch(settings.pitch);
         _rootNote = settings.rootNote;
         _pitchKnob = settings.pitch;
         UpdateVoicePitch();
@@ -99,6 +114,7 @@ public class TrackAudioPlayer : MonoBehaviour
 
     public void SetVolume(float volume) => _voicePlayer.SetVolume(volume);
     public void SetPan(float pan) => _voicePlayer.SetPan(pan);
+
     public void SetPitch(float pitch)
     {
         _pitchKnob = pitch;
@@ -108,9 +124,7 @@ public class TrackAudioPlayer : MonoBehaviour
     public void SetMixerChannel(int channelIndex)
     {
         if (_voicePlayer != null)
-        {
             _voicePlayer.SetMixerChannel(channelIndex);
-        }
     }
 
     public void SetRootNote(int newNote)
@@ -121,8 +135,7 @@ public class TrackAudioPlayer : MonoBehaviour
 
     private void UpdateVoicePitch()
     {
-        // float semitonesFromRoot = MidiHelper.DEFAULT_NOTE - _rootNote;
-        // float totalSemitones = semitonesFromRoot + _pitchKnob;
+        // Root Note пока хранится отдельно; текущая реализация Pitch не изменена.
         _voicePlayer.SetPitch(_pitchKnob);
     }
 
@@ -135,31 +148,46 @@ public class TrackAudioPlayer : MonoBehaviour
         int totalSamples = channels * frames;
 
         float[] originalData = new float[totalSamples];
-        source.GetData(originalData, 0);
-        float[] reversedData = new float[totalSamples];
-
-        for (int f = 0; f < frames; f++)
+        if (!source.GetData(originalData, 0))
         {
-            int srcIndex = (frames - 1 - f) * channels;
-            int dstIndex = f * channels;
-            for (int ch = 0; ch < channels; ch++)
-            {
-                reversedData[dstIndex + ch] = originalData[srcIndex + ch];
-            }
+            Debug.LogWarning($"[TrackAudioPlayer] Не удалось прочитать AudioClip '{source.name}' для реверса.");
+            return null;
         }
 
-        AudioClip revClip = AudioClip.Create(source.name + "_REV", frames, channels, source.frequency, false);
-        revClip.SetData(reversedData, 0);
+        float[] reversedData = new float[totalSamples];
 
-        return revClip;
+        for (int frame = 0; frame < frames; frame++)
+        {
+            int sourceIndex = (frames - 1 - frame) * channels;
+            int destinationIndex = frame * channels;
+
+            for (int channel = 0; channel < channels; channel++)
+                reversedData[destinationIndex + channel] = originalData[sourceIndex + channel];
+        }
+
+        AudioClip reversedClip = AudioClip.Create(
+            source.name + "_REV",
+            frames,
+            channels,
+            source.frequency,
+            false
+        );
+
+        if (!reversedClip.SetData(reversedData, 0))
+        {
+            Destroy(reversedClip);
+            Debug.LogWarning($"[TrackAudioPlayer] Не удалось записать reversed AudioClip для '{source.name}'.");
+            return null;
+        }
+
+        return reversedClip;
     }
 
     private void DeleteReversedClip()
     {
-        if (_reversedClip != null)
-        {
-            Destroy(_reversedClip);
-            _reversedClip = null;
-        }
+        if (_reversedClip == null) return;
+
+        Destroy(_reversedClip);
+        _reversedClip = null;
     }
 }

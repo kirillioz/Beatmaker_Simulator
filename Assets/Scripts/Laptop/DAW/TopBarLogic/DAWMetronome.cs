@@ -30,7 +30,10 @@ public class DAWMetronome : MonoBehaviour
     public void OnEnable()
     {
         if (PatternManager.Instance != null)
+        {
             PatternManager.Instance.OnPatternSelected += HandlePatternChanged;
+            PatternManager.Instance.OnStepCountChanged += HandleStepCountChanged;
+        }
 
         DAWTransportController.OnPlayStarted += OnPlay;
         DAWTransportController.OnPlayStopped += OnStop;
@@ -43,7 +46,10 @@ public class DAWMetronome : MonoBehaviour
     private void OnDisable()
     {
         if (PatternManager.Instance != null)
+        {
             PatternManager.Instance.OnPatternSelected -= HandlePatternChanged;
+            PatternManager.Instance.OnStepCountChanged -= HandleStepCountChanged;
+        }
 
         DAWTransportController.OnPlayStarted -= OnPlay;
         DAWTransportController.OnPlayStopped -= OnStop;
@@ -81,18 +87,28 @@ public class DAWMetronome : MonoBehaviour
 
     private void Update()
     {
-        if (!_isPlaying) return;
-        double currentDsp = AudioSettings.dspTime;
-        PatternData currentPattern = PatternManager.Instance?.CurrentPattern;
-
-        int totalSteps = currentPattern?.StepCount ?? PatternData.DEFAULT_STEPS;
-
-        int swingPercent = currentPattern?.SwingPercent ?? PatternData.DEFAULT_SWING_PERCENT; // если нулл то используй дефолтное значение
-
-        if (Keyboard.current != null && Keyboard.current.mKey.wasPressedThisFrame)
+        // Горячая клавиша метронома
+        if (!UIInputFocusGuard.IsTextInputFocused() &&
+            Keyboard.current != null &&
+            Keyboard.current.mKey.wasPressedThisFrame)
         {
             _isMetronomeEnabled = !_isMetronomeEnabled;
         }
+
+        // Дальше проверяем воспроизведение
+        if (!_isPlaying) return;
+
+        double currentDsp = AudioSettings.dspTime;
+
+        PatternData currentPattern =
+            PatternManager.Instance?.CurrentPattern;
+
+        int totalSteps =
+            currentPattern?.StepCount ?? PatternData.DEFAULT_STEPS;
+
+        int swingPercent =
+            currentPattern?.SwingPercent ??
+            PatternData.DEFAULT_SWING_PERCENT;
 
         while (currentDsp + LOOKAHEAD_TIME >= _nextBeatDspTime)
         {
@@ -101,10 +117,13 @@ public class DAWMetronome : MonoBehaviour
                 _audioSource.PlayScheduled(_nextBeatDspTime);
             }
 
-            OnStepScheduled?.Invoke(_currentStep, _nextBeatDspTime);
+            OnStepScheduled?.Invoke(
+                _currentStep,
+                _nextBeatDspTime
+            );
 
-            double stepInterval = SwingTimingCalculator.GetIntervalToNextStep
-                (
+            double stepInterval =
+                SwingTimingCalculator.GetIntervalToNextStep(
                     _currentStep,
                     totalSteps,
                     _durationSingleStep,
@@ -119,8 +138,8 @@ public class DAWMetronome : MonoBehaviour
         {
             OnStepTick?.Invoke(_visualStep);
 
-            double stepInterval = SwingTimingCalculator.GetIntervalToNextStep
-                (
+            double stepInterval =
+                SwingTimingCalculator.GetIntervalToNextStep(
                     _visualStep,
                     totalSteps,
                     _durationSingleStep,
@@ -161,5 +180,24 @@ public class DAWMetronome : MonoBehaviour
     {
         _startStep = 0;
         SeekToStep(0);
+    }
+
+    private void HandleStepCountChanged(int newStepCount)
+    {
+        if (newStepCount <= 0) return;
+
+        _startStep %= newStepCount;
+        _currentStep %= newStepCount;
+        _visualStep %= newStepCount;
+
+        // Если воспроизведение остановлено,
+        // обновляем положение курсора.
+        if (!_isPlaying)
+        {
+            _currentStep = _startStep;
+            _visualStep = _startStep;
+
+            OnStepTick?.Invoke(_visualStep);
+        }
     }
 }

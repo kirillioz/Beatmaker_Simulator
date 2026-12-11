@@ -3,14 +3,31 @@ using UnityEngine;
 
 public static class TrackCloningService
 {
-    public static void Delete(TrackRow track, List<TrackRow> tracksList, TrackFactory factory)
+    public static bool Delete(
+        TrackRow track,
+        List<TrackRow> tracksList,
+        TrackFactory factory,
+        PatternManager patternManager)
     {
-        if (track == null || !tracksList.Contains(track)) return;
+        if (track == null || tracksList == null || patternManager == null)
+            return false;
 
-        int deletedIndex = track.TrackIndex;
-        tracksList.Remove(track);
+        int deletedIndex = tracksList.IndexOf(track);
+        if (deletedIndex < 0) return false;
 
-        // Вместо Destroy отдаем обратно в пул
+        // Сначала удаляем данные во всех паттернах.
+        // Если структура данных не согласована, визуальную дорожку не трогаем.
+        if (!patternManager.DeleteTrackAt(deletedIndex))
+        {
+            Debug.LogError(
+                $"Не удалось удалить дорожку с индексом {deletedIndex}: " +
+                "структура паттернов не согласована."
+            );
+            return false;
+        }
+
+        tracksList.RemoveAt(deletedIndex);
+
         if (factory != null)
         {
             factory.RecycleTrack(track);
@@ -20,33 +37,48 @@ public static class TrackCloningService
             Object.Destroy(track.gameObject);
         }
 
-        PatternManager.Instance?.CurrentPattern?.DeleteTrack(deletedIndex);
+        return true;
     }
 
     public static TrackRow Clone(
         TrackRow sourceTrack,
         List<TrackRow> tracksList,
-        TrackFactory factory)
+        TrackFactory factory,
+        PatternManager patternManager)
     {
-        if (sourceTrack == null || factory == null) return null;
+        if (sourceTrack == null || tracksList == null || factory == null || patternManager == null)
+            return null;
 
         int sourceIndex = tracksList.IndexOf(sourceTrack);
+        if (sourceIndex < 0) return null;
+
         int targetIndex = sourceIndex + 1;
 
-        // Создаем из пула
         TrackRow clonedTrack = factory.CreateTrack(sourceTrack.transform.GetSiblingIndex() + 1);
         if (clonedTrack == null) return null;
 
-        tracksList.Insert(targetIndex, clonedTrack);
+        // Сначала убеждаемся, что место можно вставить во все паттерны.
+        if (!patternManager.InsertTrackAt(targetIndex))
+        {
+            factory.RecycleTrack(clonedTrack);
+            Debug.LogError(
+                $"Не удалось клонировать дорожку в индекс {targetIndex}: " +
+                "структура паттернов не согласована."
+            );
+            return null;
+        }
 
-        PatternManager.Instance?.CurrentPattern?.InsertTrack(targetIndex);
+        tracksList.Insert(targetIndex, clonedTrack);
 
         if (sourceTrack.CurrentClip != null)
         {
-            clonedTrack.SetupFromExistingClip(sourceTrack.CurrentClip, $"{sourceTrack.CurrentClip.name} (Clone)");
+            clonedTrack.SetupFromExistingClip(
+                sourceTrack.CurrentClip,
+                $"{sourceTrack.CurrentSampleName} (Clone)"
+            );
         }
-        clonedTrack.ApplySettings(sourceTrack.Settings);
 
+        clonedTrack.ApplySettings(sourceTrack.Settings);
         return clonedTrack;
     }
 }

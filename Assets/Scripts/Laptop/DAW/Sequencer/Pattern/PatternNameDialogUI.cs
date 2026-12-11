@@ -37,6 +37,7 @@ public class PatternNameDialogUI : MonoBehaviour
         if (_inputField != null)
         {
             _inputField.text = defaultText;
+            _inputField.Select();
             _inputField.ActivateInputField();
         }
     }

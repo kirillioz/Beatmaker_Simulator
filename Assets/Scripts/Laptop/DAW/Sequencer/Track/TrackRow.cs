@@ -20,6 +20,7 @@ public class TrackRow : MonoBehaviour
     public TrackControlsUI Controls => _controlsUI;
     public int TrackIndex => _trackIndex;
     public AudioClip CurrentClip => _audioPlayer != null ? _audioPlayer.CurrentClip : null;
+    public string CurrentSampleName => _audioPlayer != null ? _audioPlayer.CurrentSampleName : string.Empty;
 
     private void Awake()
     {
@@ -243,9 +244,10 @@ public class TrackRow : MonoBehaviour
             SetRootNote(detectedNote);
 
             // Если окно настроек канала открыто прямо сейчас — обновляем в нем визуализацию ноты
-            if (ChannelSettingsUI.Instance != null && ChannelSettingsUI.Instance.CurrentTrack == this)
+            if (ChannelSettingsUI.Instance != null &&
+                ChannelSettingsUI.Instance.CurrentTrack == this)
             {
-                // (если у твоего ChannelSettingsUI есть метод обновления ноты, можно дернуть его здесь)
+                ChannelSettingsUI.Instance.UpdateSampleNameVisual(this);
             }
         });
     }
@@ -255,6 +257,12 @@ public class TrackRow : MonoBehaviour
         if (clip == null) return;
         _audioPlayer.SetClip(clip, sampleName, isOwnedInstance: false);
         if (_controlsUI != null) _controlsUI.SetSampleName(sampleName);
+
+        if (ChannelSettingsUI.Instance != null &&
+            ChannelSettingsUI.Instance.CurrentTrack == this)
+        {
+            ChannelSettingsUI.Instance.UpdateSampleNameVisual(this);
+        }
 
         // Автоопределние корневой ноты
         int detectedNote = AudioPitchDetector.DetectPitch(clip);

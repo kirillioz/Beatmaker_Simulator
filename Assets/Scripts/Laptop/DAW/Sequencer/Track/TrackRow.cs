@@ -44,9 +44,13 @@ public class TrackRow : MonoBehaviour
 
     private void OnEnable()
     {
-        if (PatternManager.Instance != null) PatternManager.Instance.OnPatternSelected += UpdateSteps;
+        if (PatternManager.Instance != null)
+        {
+            PatternManager.Instance.OnPatternSelected += UpdateSteps;
+            PatternManager.Instance.OnStepCountChanged += HandleStepCountChanged;
+        }
+
         SequencerScrollUI.OnStepScrolled += SetScrollOffset;
-        SequencerHeaderUI.OnStepCountChanged += HandleStepCountChanged;
 
         DAWMetronome.OnStepScheduled += OnStepScheduled;
         DAWMetronome.OnStepTick += OnVisualStepTick;
@@ -65,9 +69,13 @@ public class TrackRow : MonoBehaviour
 
     private void OnDisable()
     {
-        if (PatternManager.Instance != null) PatternManager.Instance.OnPatternSelected -= UpdateSteps;
+        if (PatternManager.Instance != null)
+        {
+            PatternManager.Instance.OnPatternSelected -= UpdateSteps;
+            PatternManager.Instance.OnStepCountChanged -= HandleStepCountChanged;
+        }
+
         SequencerScrollUI.OnStepScrolled -= SetScrollOffset;
-        SequencerHeaderUI.OnStepCountChanged -= HandleStepCountChanged;
 
         DAWMetronome.OnStepScheduled -= OnStepScheduled;
         DAWMetronome.OnStepTick -= OnVisualStepTick;

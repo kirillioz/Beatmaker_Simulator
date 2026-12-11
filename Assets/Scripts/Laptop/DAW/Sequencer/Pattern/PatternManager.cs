@@ -13,6 +13,8 @@ public class PatternManager : MonoBehaviour
     // Событие: список паттернов пополнился (нужно добавить плашку в список паттернов)
     public event Action<PatternData> OnPatternCreated;
 
+    public event Action<int> OnStepCountChanged;
+
     private readonly List<PatternData> _patterns = new List<PatternData>();
     private int _currentPatternIndex = -1;
 
@@ -67,5 +69,22 @@ public class PatternManager : MonoBehaviour
         SelectPattern(_patterns.Count - 1);
 
         return newPattern;
+    }
+
+    public void ChangeCurrentPatternStepCount(int delta)
+    {
+        PatternData pattern = CurrentPattern;
+
+        if (pattern == null || delta == 0)
+            return;
+
+        int previousCount = pattern.StepCount;
+
+        pattern.SetStepCount(previousCount + delta);
+
+        if (pattern.StepCount == previousCount)
+            return;
+
+        OnStepCountChanged?.Invoke(pattern.StepCount);
     }
 }

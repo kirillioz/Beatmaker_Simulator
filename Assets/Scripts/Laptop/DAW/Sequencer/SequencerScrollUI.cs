@@ -1,3 +1,4 @@
+
 using System;
 using UnityEngine;
 using UnityEngine.UI;
@@ -21,7 +22,8 @@ public class SequencerScrollUI : MonoBehaviour
     private float _currentScroll = 0f;
 
     /// <summary>
-    /// Транслирует нормализованную позицию скролла [0..1] для StepRulerUI, сетки каналов и курсора.
+    /// Транслирует нормализованную позицию скролла [0..1]
+    /// для StepRulerUI, сетки каналов и курсора.
     /// </summary>
     public static event Action<float> OnStepScrolled;
 
@@ -39,6 +41,7 @@ public class SequencerScrollUI : MonoBehaviour
         if (_manager != null)
         {
             PatternData pattern = _manager.CurrentPattern;
+
             if (pattern != null)
                 HandleStepCountChanged(pattern.StepCount);
         }
@@ -50,10 +53,11 @@ public class SequencerScrollUI : MonoBehaviour
 
     private void OnEnable()
     {
-        SequencerHeaderUI.OnStepCountChanged += HandleStepCountChanged;
-
         if (_manager != null)
+        {
+            _manager.OnStepCountChanged += HandleStepCountChanged;
             _manager.OnPatternSelected += HandlePatternChanged;
+        }
 
         if (_scrollbar != null)
             _scrollbar.onValueChanged.AddListener(OnScrollbarValueChanged);
@@ -61,10 +65,11 @@ public class SequencerScrollUI : MonoBehaviour
 
     private void OnDisable()
     {
-        SequencerHeaderUI.OnStepCountChanged -= HandleStepCountChanged;
-
         if (_manager != null)
+        {
+            _manager.OnStepCountChanged -= HandleStepCountChanged;
             _manager.OnPatternSelected -= HandlePatternChanged;
+        }
 
         if (_scrollbar != null)
             _scrollbar.onValueChanged.RemoveListener(OnScrollbarValueChanged);
@@ -73,36 +78,51 @@ public class SequencerScrollUI : MonoBehaviour
     private void HandlePatternChanged(PatternData pattern)
     {
         if (pattern == null) return;
+
         HandleStepCountChanged(pattern.StepCount);
     }
 
     /// <summary>
-    /// Алгоритм пагинации и Page Clamping при изменении кол-ва шагов
+    /// Алгоритм пагинации и Page Clamping при изменении количества шагов.
     /// </summary>
     private void HandleStepCountChanged(int newSteps)
     {
-        // 1. Вычисляем текущую страницу до изменения
-        int oldTotalPages = Mathf.Max(1, Mathf.CeilToInt(_currentSteps / (float)STEPS_PER_PAGE));
-        int currentPage = (oldTotalPages > 1)
+        // 1. Вычисляем текущую страницу до изменения.
+        int oldTotalPages = Mathf.Max(
+            1,
+            Mathf.CeilToInt(_currentSteps / (float)STEPS_PER_PAGE)
+        );
+
+        int currentPage = oldTotalPages > 1
             ? Mathf.RoundToInt(_currentScroll * (oldTotalPages - 1))
             : 0;
 
         _currentSteps = newSteps;
 
-        // 2. Если шагов 16 или меньше — скрываем скроллбар и сбрасываемся в начало
+        // 2. Если шагов 16 или меньше — скрываем скроллбар.
         if (_currentSteps <= STEPS_PER_PAGE)
         {
-            if (_scrollbarRow != null) _scrollbarRow.SetActive(false);
+            if (_scrollbarRow != null)
+                _scrollbarRow.SetActive(false);
 
             ApplyScrollPosition(0f, 1f);
             return;
         }
 
-        // 3. Шагов больше 16 — активируем строку и вычисляем новую страницу (Page Clamping)
-        if (_scrollbarRow != null) _scrollbarRow.SetActive(true);
+        // 3. Шагов больше 16 — активируем строку скроллбара.
+        if (_scrollbarRow != null)
+            _scrollbarRow.SetActive(true);
 
-        int newTotalPages = Mathf.CeilToInt(_currentSteps / (float)STEPS_PER_PAGE);
-        int clampedPage = Mathf.Clamp(currentPage, 0, newTotalPages - 1);
+        int newTotalPages = Mathf.CeilToInt(
+            _currentSteps / (float)STEPS_PER_PAGE
+        );
+
+        int clampedPage = Mathf.Clamp(
+            currentPage,
+            0,
+            newTotalPages - 1
+        );
+
         float targetScroll = (float)clampedPage / (newTotalPages - 1);
         float pageSize = 1f / newTotalPages;
 
@@ -116,7 +136,8 @@ public class SequencerScrollUI : MonoBehaviour
         if (_scrollbar != null)
         {
             _scrollbar.size = handleSize;
-            // SetValueWithoutNotify предотвращает лишний двойной вызов OnScrollbarValueChanged
+
+            // Предотвращаем лишний двойной вызов OnScrollbarValueChanged.
             _scrollbar.SetValueWithoutNotify(scrollValue);
         }
 

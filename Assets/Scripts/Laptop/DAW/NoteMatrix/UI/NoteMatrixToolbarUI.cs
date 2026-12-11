@@ -34,6 +34,12 @@ public class NoteMatrixToolbarUI : MonoBehaviour
     [Header("Кнопка Clear")]
     [SerializeField] private Button _btnClear;
 
+    [Header("Длина паттерна")]
+    [SerializeField] private PatternManager _patternManager;
+    [SerializeField] private Button _btnStepDec;
+    [SerializeField] private Button _btnStepInc;
+    [SerializeField] private TMP_Text _textStepCount;
+
     public event Action OnClearClicked;
 
     private void Awake()

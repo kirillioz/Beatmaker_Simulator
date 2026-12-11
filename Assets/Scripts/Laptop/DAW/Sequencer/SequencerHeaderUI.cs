@@ -1,4 +1,3 @@
-using System;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
@@ -22,16 +21,12 @@ public class SequencerHeaderUI : MonoBehaviour
     [SerializeField] private Button _btnStepDec;
     [SerializeField] private Button _btnStepInc;
     [SerializeField] private TMP_Text _stepCountText;
+
     [Header("Swing UI")]
     [SerializeField] private SwingKnob _swingKnob;
 
-    [Header("Settings")]
-    [SerializeField] private int _currentSteps = 16;
-    private const int MIN_STEPS = 4;
-    private const int MAX_STEPS = 64;
-
-    // Событие для внешних систем (ScrollUI, Grid, AudioEngine)
-    public static event Action<int> OnStepCountChanged;
+    // Временное событие для совместимости со старой системой.
+    // public static event Action<int> OnStepCountChanged;
 
     private void Awake()
     {
@@ -43,14 +38,15 @@ public class SequencerHeaderUI : MonoBehaviour
     {
         if (_manager != null)
             UpdateHeaderUI(_manager.CurrentPattern);
-
-        UpdateStepText();
     }
 
     private void OnEnable()
     {
         if (_manager != null)
+        {
             _manager.OnPatternSelected += UpdateHeaderUI;
+            _manager.OnStepCountChanged += HandleStepCountChanged;
+        }
 
         _patternButton?.onClick.AddListener(OnPatternButtonClicked);
         _btnStepDec?.onClick.AddListener(OnDecClicked);
@@ -63,7 +59,10 @@ public class SequencerHeaderUI : MonoBehaviour
     private void OnDisable()
     {
         if (_manager != null)
+        {
             _manager.OnPatternSelected -= UpdateHeaderUI;
+            _manager.OnStepCountChanged -= HandleStepCountChanged;
+        }
 
         _patternButton?.onClick.RemoveListener(OnPatternButtonClicked);
         _btnStepDec?.onClick.RemoveListener(OnDecClicked);
@@ -74,7 +73,9 @@ public class SequencerHeaderUI : MonoBehaviour
     }
 
     private void OnPatternButtonClicked() => _menu?.ToggleMenu();
+
     private void OnDecClicked() => ChangeSteps(-1);
+
     private void OnIncClicked() => ChangeSteps(1);
 
     public void UpdateHeaderUI(PatternData patternData)
@@ -84,8 +85,7 @@ public class SequencerHeaderUI : MonoBehaviour
         if (_patternButtonText != null)
             _patternButtonText.text = $"[SEQ:{patternData.Name}]";
 
-        _currentSteps = patternData.StepCount;
-        UpdateStepText();
+        UpdateStepText(patternData.StepCount);
 
         if (_swingKnob != null)
             _swingKnob.SetValueWithoutNotify(patternData.SwingPercent);
@@ -93,22 +93,27 @@ public class SequencerHeaderUI : MonoBehaviour
 
     private void ChangeSteps(int direction)
     {
-        bool isShift = Keyboard.current != null && Keyboard.current.shiftKey.isPressed;
+        if (_manager == null || _manager.CurrentPattern == null)
+            return;
+
+        bool isShift = Keyboard.current != null &&
+                       Keyboard.current.shiftKey.isPressed;
+
         int delta = isShift ? 1 : 4;
 
-        _currentSteps = Mathf.Clamp(_currentSteps + direction * delta, MIN_STEPS, MAX_STEPS);
-        UpdateStepText();
-
-        _manager.CurrentPattern?.SetStepCount(_currentSteps);
-        OnStepCountChanged?.Invoke(_currentSteps);
+        _manager.ChangeCurrentPatternStepCount(direction * delta);
     }
 
-    private void UpdateStepText()
+    private void HandleStepCountChanged(int stepCount)
+    {
+        UpdateStepText(stepCount);
+    }
+
+    private void UpdateStepText(int stepCount)
     {
         if (_stepCountText != null)
-            _stepCountText.text = _currentSteps.ToString();
+            _stepCountText.text = stepCount.ToString();
     }
-
 
     private void HandleSwingChanged(float value)
     {

@@ -1,3 +1,4 @@
+
 using System;
 using UnityEngine;
 
@@ -16,19 +17,11 @@ public class StepRulerUI : MonoBehaviour
     private StepRulerCellUI[] _cells = new StepRulerCellUI[CELL_LIMIT];
     private float _currentScroll = 0f;
 
-    /// <summary>
-    /// Сигнал для аудио-движка (DAWMetronome) о том, что пользователь выбрал шаг для перемотки.
-    /// </summary>
     public static event Action<int> OnStepSeekRequested;
-
-    /// <summary>
-    /// Сигнал для курсора (Playhead) и других UI-систем о том, что сетка линейки перерисовалась.
-    /// </summary>
     public static event Action OnRulerUpdated;
 
     private void Awake()
     {
-        // Инициализируем пул ячеек один раз при старте
         for (int i = 0; i < CELL_LIMIT; i++)
         {
             StepRulerCellUI cell = Instantiate(_stepRulerPrefab, _rulerStrip);
@@ -39,7 +32,6 @@ public class StepRulerUI : MonoBehaviour
 
     private void Start()
     {
-        // Первичная инициализация состояния при запуске сцены
         if (PatternManager.Instance != null)
         {
             UpdateSteps(PatternManager.Instance.CurrentPattern);
@@ -49,24 +41,25 @@ public class StepRulerUI : MonoBehaviour
     private void OnEnable()
     {
         if (PatternManager.Instance != null)
+        {
             PatternManager.Instance.OnPatternSelected += UpdateSteps;
+            PatternManager.Instance.OnStepCountChanged += HandleStepCountChanged;
+        }
 
         SequencerScrollUI.OnStepScrolled += HandleStepScrolled;
-        SequencerHeaderUI.OnStepCountChanged += HandleStepCountChanged;
     }
 
     private void OnDisable()
     {
         if (PatternManager.Instance != null)
+        {
             PatternManager.Instance.OnPatternSelected -= UpdateSteps;
+            PatternManager.Instance.OnStepCountChanged -= HandleStepCountChanged;
+        }
 
         SequencerScrollUI.OnStepScrolled -= HandleStepScrolled;
-        SequencerHeaderUI.OnStepCountChanged -= HandleStepCountChanged;
     }
 
-    /// <summary>
-    /// Обработчик клика по конкретной ячейке. Транслирует запрос наверх в систему.
-    /// </summary>
     private void HandleCellClicked(int stepIndex)
     {
         OnStepSeekRequested?.Invoke(stepIndex);
@@ -75,23 +68,39 @@ public class StepRulerUI : MonoBehaviour
     private void HandleStepScrolled(float normalizedScroll)
     {
         _currentScroll = normalizedScroll;
+
         if (_rulerStrip == null || _viewport == null) return;
 
-        float maxOffset = Mathf.Max(0f, _rulerStrip.sizeDelta.x - _viewport.rect.width);
-        _rulerStrip.anchoredPosition = new Vector2(-normalizedScroll * maxOffset, _rulerStrip.anchoredPosition.y);
+        float maxOffset = Mathf.Max(
+            0f,
+            _rulerStrip.sizeDelta.x - _viewport.rect.width
+        );
+
+        _rulerStrip.anchoredPosition = new Vector2(
+            -normalizedScroll * maxOffset,
+            _rulerStrip.anchoredPosition.y
+        );
     }
 
     public void UpdateSteps(PatternData pattern)
     {
-        if (pattern == null || _rulerStrip == null || _viewport == null) return;
+        if (pattern == null || _rulerStrip == null || _viewport == null)
+            return;
 
         if (_viewport.rect.width <= 0)
             Canvas.ForceUpdateCanvases();
 
-        int totalBars = Mathf.Max(1, Mathf.CeilToInt(pattern.StepCount / 16f));
+        int totalBars = Mathf.Max(
+            1,
+            Mathf.CeilToInt(pattern.StepCount / 16f)
+        );
+
         int totalVisibleSteps = totalBars * 16;
 
-        _rulerStrip.sizeDelta = new Vector2(_viewport.rect.width * totalBars, _rulerStrip.sizeDelta.y);
+        _rulerStrip.sizeDelta = new Vector2(
+            _viewport.rect.width * totalBars,
+            _rulerStrip.sizeDelta.y
+        );
 
         for (int i = 0; i < _cells.Length; i++)
         {

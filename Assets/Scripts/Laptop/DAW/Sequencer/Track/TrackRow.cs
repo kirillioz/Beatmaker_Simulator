@@ -239,9 +239,17 @@ public class TrackRow : MonoBehaviour
         _sampleLoader.LoadSample(node, _audioPlayer, _controlsUI, loadedClip =>
         {
             // Когда сэмпл догрузился в память — сканируем ноту
-            int detectedNote = AudioPitchDetector.DetectPitch(loadedClip);
-            _trackSettings.detectedRootNote = detectedNote;
-            SetRootNote(detectedNote);
+            if (AudioPitchDetector.TryDetectPitch(loadedClip, out int detectedNote))
+            {
+                _trackSettings.detectedRootNote = detectedNote;
+                SetRootNote(detectedNote);
+            }
+            else
+            {
+                Debug.LogWarning(
+                    $"[TrackRow] Не удалось определить Root Note: {loadedClip.name}"
+                );
+            }
 
             // Если окно настроек канала открыто прямо сейчас — обновляем в нем визуализацию ноты
             if (ChannelSettingsUI.Instance != null &&
@@ -263,11 +271,6 @@ public class TrackRow : MonoBehaviour
         {
             ChannelSettingsUI.Instance.UpdateSampleNameVisual(this);
         }
-
-        // Автоопределние корневой ноты
-        int detectedNote = AudioPitchDetector.DetectPitch(clip);
-        _trackSettings.detectedRootNote = detectedNote;
-        SetRootNote(detectedNote);
     }
 
     // --- Сетка шагов и UI ---
@@ -324,7 +327,7 @@ public class TrackRow : MonoBehaviour
     public void ResetTrackState()
     {
         // Закрываем окно настроек, если оно было открыто
-        if (ChannelSettingsUI.Instance != null)
+        if (ChannelSettingsUI.Instance != null && ChannelSettingsUI.Instance.CurrentTrack == this)
         {
             ChannelSettingsUI.Instance.Close();
         }

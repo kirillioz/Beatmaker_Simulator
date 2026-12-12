@@ -148,7 +148,7 @@ public class TrackVoicePlayer : MonoBehaviour
         // AudioMixerGroup group = MixerManager.Instance.GetGroup(channelIndex);
         // SetOutputMixerGroup(group);
 
-        Debug.Log($"[Аудио-роутинг] Трек подключен к каналу микшера: {channelIndex}");
+        // Debug.Log($"[Аудио-роутинг] Трек подключен к каналу микшера: {channelIndex}");
     }
 
     public void SetOutputMixerGroup(AudioMixerGroup group)

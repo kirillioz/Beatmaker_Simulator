@@ -1,3 +1,4 @@
+
 using UnityEngine;
 
 public class SpectrumPitchEstimator
@@ -12,6 +13,11 @@ public class SpectrumPitchEstimator
 
     private const float MIN_PEAK_RELATIVE_MAGNITUDE = 0.005f;
     private const float MIN_HARMONIC_MAGNITUDE = 0.005f;
+    private const float MIN_FUNDAMENTAL_MAGNITUDE = 0.02f;
+
+    // Допуск между ожидаемой гармоникой и реальным спектральным пиком.
+    // Сравниваем частоты в центах, а не разрешаем целый соседний FFT-бин.
+    private const float HARMONIC_TOLERANCE_CENTS = 45f;
 
     private const float CANDIDATE_TOLERANCE_CENTS = 20f;
 
@@ -21,8 +27,6 @@ public class SpectrumPitchEstimator
 
     private readonly float[] _fundamentalCandidates =
         new float[MAX_FUNDAMENTAL_CANDIDATES];
-
-    // Результаты последнего спектрального анализа.
 
     public bool HasFundamentalEstimate { get; private set; }
 
@@ -36,9 +40,10 @@ public class SpectrumPitchEstimator
 
     public int SupportedOddHarmonics { get; private set; }
 
+
     /// <summary>
-    /// Выполняет FFT, возвращает спектральные пики
-    /// и дополнительно оценивает основную частоту.
+    /// Выполняет FFT и оценивает фундаментальную частоту
+    /// по фактическим частотам обнаруженных спектральных пиков.
     /// </summary>
     public int AnalyzeWindow(
         float[] monoSamples,
@@ -114,7 +119,7 @@ public class SpectrumPitchEstimator
         if (maximumMagnitude <= 0.0000001f)
             return 0;
 
-        // 4. Находим спектральные пики.
+        // 4. Находим локальные спектральные пики.
 
         float frequencyResolution =
             sampleRate / (float)size;
@@ -143,16 +148,12 @@ public class SpectrumPitchEstimator
             peakCapacity
         );
 
-        // 5. По спектральным пикам ищем кандидатов F0.
+        // 5. Ищем фундаментальную частоту по гармонической структуре.
 
         EstimateFundamental(
             peakFrequencies,
             relativeMagnitudes,
-            peakCount,
-            maximumMagnitude,
-            sampleRate,
-            size,
-            frequencyResolution
+            peakCount
         );
 
         return peakCount;
@@ -160,7 +161,8 @@ public class SpectrumPitchEstimator
 
 
     /// <summary>
-    /// Собирает локальные спектральные максимумы.
+    /// Собирает локальные спектральные максимумы
+    /// по убыванию амплитуды.
     /// </summary>
     private int CollectPeaks(
         int minBin,
@@ -182,6 +184,7 @@ public class SpectrumPitchEstimator
             if (current <= previous || current < next)
                 continue;
 
+            // Логарифмическая параболическая интерполяция.
             float left = Mathf.Log(previous + 0.000000001f);
             float center = Mathf.Log(current + 0.000000001f);
             float right = Mathf.Log(next + 0.000000001f);
@@ -223,22 +226,15 @@ public class SpectrumPitchEstimator
 
 
     /// <summary>
-    /// Формирует возможные фундаментальные частоты
-    /// из найденных спектральных пиков.
+    /// Формирует кандидатов F0 из найденных пиков
+    /// и проверяет соответствие их гармоникам.
     /// </summary>
     private void EstimateFundamental(
         float[] peakFrequencies,
         float[] relativeMagnitudes,
-        int peakCount,
-        float maximumMagnitude,
-        int sampleRate,
-        int fftSize,
-        float frequencyResolution)
+        int peakCount)
     {
         int candidateCount = 0;
-
-        // Один и тот же спектральный пик может быть
-        // основной частотой или одной из гармоник.
 
         for (int i = 0; i < peakCount; i++)
         {
@@ -250,6 +246,8 @@ public class SpectrumPitchEstimator
 
             float peakFrequency = peakFrequencies[i];
 
+            // Спектральный пик может быть фундаментом
+            // или одной из его гармоник.
             for (int divisor = 1;
                  divisor <= MAX_CANDIDATE_DIVISOR;
                  divisor++)
@@ -277,9 +275,6 @@ public class SpectrumPitchEstimator
         int bestSupportedHarmonics = 0;
         int bestOddHarmonics = 0;
 
-        // Проверяем гармоническую структуру
-        // каждого возможного кандидата.
-
         for (int i = 0; i < candidateCount; i++)
         {
             float candidateFrequency =
@@ -287,10 +282,9 @@ public class SpectrumPitchEstimator
 
             EvaluateCandidate(
                 candidateFrequency,
-                maximumMagnitude,
-                sampleRate,
-                fftSize,
-                frequencyResolution,
+                peakFrequencies,
+                relativeMagnitudes,
+                peakCount,
                 out float score,
                 out float fundamentalAmplitude,
                 out int supportedHarmonics,
@@ -305,23 +299,30 @@ public class SpectrumPitchEstimator
                  supportedHarmonics == bestSupportedHarmonics &&
                  fundamentalAmplitude > bestFundamentalAmplitude);
 
-            if (isBetter)
-            {
-                bestScore = score;
-                bestFrequency = candidateFrequency;
+            if (!isBetter)
+                continue;
 
-                bestFundamentalAmplitude =
-                    fundamentalAmplitude;
+            bestScore = score;
+            bestFrequency = candidateFrequency;
 
-                bestSupportedHarmonics =
-                    supportedHarmonics;
+            bestFundamentalAmplitude =
+                fundamentalAmplitude;
 
-                bestOddHarmonics = oddHarmonics;
-            }
+            bestSupportedHarmonics =
+                supportedHarmonics;
+
+            bestOddHarmonics = oddHarmonics;
         }
 
-        // Минимум два подтверждённых гармонических компонента.
+        // Для FFT-результата требуем:
+        // 1. Наличие самого фундаментального пика.
+        // 2. Наличие хотя бы одной дополнительной гармоники.
+        //
+        // Это не позволяет принять слабую субгармонику
+        // за основную частоту только из-за совпадения пиков.
+
         if (bestFrequency <= 0f ||
+            bestFundamentalAmplitude < MIN_FUNDAMENTAL_MAGNITUDE ||
             bestSupportedHarmonics < 2)
         {
             return;
@@ -342,13 +343,14 @@ public class SpectrumPitchEstimator
 
     /// <summary>
     /// Оценивает кандидата по его гармоникам.
+    /// Подтверждение происходит по частоте реального пика,
+    /// а не по амплитуде произвольного соседнего FFT-бина.
     /// </summary>
     private void EvaluateCandidate(
         float candidateFrequency,
-        float maximumMagnitude,
-        int sampleRate,
-        int fftSize,
-        float frequencyResolution,
+        float[] peakFrequencies,
+        float[] relativeMagnitudes,
+        int peakCount,
         out float score,
         out float fundamentalAmplitude,
         out int supportedHarmonics,
@@ -375,8 +377,6 @@ public class SpectrumPitchEstimator
         int possibleOddHarmonics =
             (maxHarmonic + 1) / 2;
 
-        int evenHarmonics = 0;
-
         for (int harmonic = 1;
              harmonic <= maxHarmonic;
              harmonic++)
@@ -384,117 +384,122 @@ public class SpectrumPitchEstimator
             float expectedFrequency =
                 candidateFrequency * harmonic;
 
-            float localMagnitude =
-                FindMagnitudeNearFrequency(
-                    expectedFrequency,
-                    frequencyResolution
-                );
-
-            float relativeAmplitude =
-                localMagnitude / maximumMagnitude;
-
-            relativeAmplitude = Mathf.Clamp01(relativeAmplitude);
-
             float weight =
                 1f / Mathf.Sqrt(harmonic);
+
+            totalWeight += weight;
+
+            if (!TryFindPeakNearFrequency(
+                    expectedFrequency,
+                    peakFrequencies,
+                    relativeMagnitudes,
+                    peakCount,
+                    out float relativeAmplitude))
+            {
+                continue;
+            }
+
+            if (relativeAmplitude < MIN_HARMONIC_MAGNITUDE)
+                continue;
+
+            supportedHarmonics++;
 
             weightedAmplitudeSum +=
                 relativeAmplitude * weight;
 
-            totalWeight += weight;
-
-            if (relativeAmplitude >= MIN_HARMONIC_MAGNITUDE)
+            if (harmonic == 1)
             {
-                supportedHarmonics++;
+                fundamentalAmplitude =
+                    relativeAmplitude;
+            }
 
-                if (harmonic == 1)
-                {
-                    fundamentalAmplitude = relativeAmplitude;
-                }
-
-                if (harmonic % 2 == 1)
-                {
-                    oddHarmonics++;
-                }
-                else
-                {
-                    evenHarmonics++;
-                }
+            if (harmonic % 2 == 1)
+            {
+                oddHarmonics++;
             }
         }
 
         if (totalWeight <= 0f)
             return;
 
-        float weightedScore =
+        float weightedStrength =
             weightedAmplitudeSum / totalWeight;
+
+        float harmonicCoverage =
+            supportedHarmonics / (float)maxHarmonic;
 
         float oddSupportRatio =
             possibleOddHarmonics > 0
                 ? oddHarmonics / (float)possibleOddHarmonics
                 : 0f;
 
-        // Основная гармоника получает отдельный вес.
-        // Это помогает отличать фундамент от субгармоники.
-
+        // Это ранжирующий показатель, а не вероятность.
         score =
-            weightedScore * 0.60f +
-            fundamentalAmplitude * 0.30f +
-            oddSupportRatio * 0.10f;
-
-        // Если присутствуют преимущественно чётные гармоники,
-        // кандидат может быть субгармоникой настоящего тона.
-
-        if (oddHarmonics <= 1 && evenHarmonics >= 2)
-        {
-            score *= 0.65f;
-        }
+            weightedStrength * 0.50f +
+            fundamentalAmplitude * 0.35f +
+            harmonicCoverage * 0.10f +
+            oddSupportRatio * 0.05f;
     }
 
 
     /// <summary>
-    /// Ищет максимальную амплитуду рядом
-    /// с ожидаемой частотой гармоники.
+    /// Ищет реальный спектральный пик рядом с ожидаемой гармоникой.
+    /// Выбирается ближайший пик в пределах допуска по центам.
     /// </summary>
-    private float FindMagnitudeNearFrequency(
-        float frequency,
-        float frequencyResolution)
+    private bool TryFindPeakNearFrequency(
+        float expectedFrequency,
+        float[] peakFrequencies,
+        float[] relativeMagnitudes,
+        int peakCount,
+        out float relativeAmplitude)
     {
-        float binPosition =
-            frequency / frequencyResolution;
+        relativeAmplitude = 0f;
 
-        int centerBin = Mathf.RoundToInt(binPosition);
-
-        // Проверяем соседние FFT-бины.
-        const int searchRadius = 1;
-
-        int startBin = Mathf.Max(
-            1,
-            centerBin - searchRadius
-        );
-
-        int endBin = Mathf.Min(
-            _magnitudes.Length - 1,
-            centerBin + searchRadius
-        );
-
-        float maximum = 0f;
-
-        for (int bin = startBin; bin <= endBin; bin++)
+        if (expectedFrequency < MIN_FREQUENCY ||
+            expectedFrequency > MAX_FREQUENCY)
         {
-            if (_magnitudes[bin] > maximum)
+            return false;
+        }
+
+        float bestDifferenceCents = float.MaxValue;
+        int bestPeakIndex = -1;
+
+        for (int i = 0; i < peakCount; i++)
+        {
+            float peakFrequency = peakFrequencies[i];
+
+            if (peakFrequency <= 0f)
+                continue;
+
+            float differenceCents = Mathf.Abs(
+                1200f * Mathf.Log(
+                    peakFrequency / expectedFrequency,
+                    2f
+                )
+            );
+
+            if (differenceCents > HARMONIC_TOLERANCE_CENTS)
+                continue;
+
+            if (differenceCents < bestDifferenceCents)
             {
-                maximum = _magnitudes[bin];
+                bestDifferenceCents = differenceCents;
+                bestPeakIndex = i;
             }
         }
 
-        return maximum;
+        if (bestPeakIndex < 0)
+            return false;
+
+        relativeAmplitude =
+            relativeMagnitudes[bestPeakIndex];
+
+        return true;
     }
 
 
     /// <summary>
-    /// Добавляет кандидата, если рядом ещё нет
-    /// частоты в пределах заданного допуска.
+    /// Добавляет уникального кандидата F0.
     /// </summary>
     private void AddUniqueCandidate(
         float frequency,
@@ -522,7 +527,7 @@ public class SpectrumPitchEstimator
 
 
     /// <summary>
-    /// Сохраняет спектральные пики по убыванию амплитуды.
+    /// Сохраняет пики в порядке убывания амплитуды.
     /// </summary>
     private void InsertPeak(
         float frequency,
@@ -563,9 +568,6 @@ public class SpectrumPitchEstimator
     }
 
 
-    /// <summary>
-    /// Подготавливает FFT-буферы.
-    /// </summary>
     private void EnsureBuffers(int size)
     {
         if (_real.Length == size)
@@ -577,16 +579,12 @@ public class SpectrumPitchEstimator
     }
 
 
-    /// <summary>
-    /// Очищает результат предыдущего окна.
-    /// </summary>
     private void ResetResult()
     {
         HasFundamentalEstimate = false;
 
         EstimatedFundamentalFrequency = 0f;
         HarmonicScore = 0f;
-
         FundamentalRelativeAmplitude = 0f;
 
         SupportedHarmonics = 0;

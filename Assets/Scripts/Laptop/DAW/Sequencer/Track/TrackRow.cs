@@ -1,5 +1,3 @@
-using System;
-using System.Threading;
 using UnityEngine;
 
 
@@ -12,8 +10,12 @@ public class TrackRow : MonoBehaviour
     [SerializeField] private TrackControlsUI _controlsUI;
     [SerializeField] private TrackSettings _trackSettings = new TrackSettings();
 
-    private CancellationTokenSource _pitchAnalysisCancellation;
-    private int _sampleRequestId;
+    private TrackPitchDetectionController _pitchDetectionController;
+
+    public RootNoteDetectionState RootNoteStatus =>
+        _pitchDetectionController != null
+            ? _pitchDetectionController.State
+            : RootNoteDetectionState.Idle;
 
     private TrackAudioPlayer _audioPlayer;
     private TrackSampleLoader _sampleLoader;
@@ -33,6 +35,12 @@ public class TrackRow : MonoBehaviour
         _trackIndex = transform.GetSiblingIndex();
         _audioPlayer = GetComponent<TrackAudioPlayer>();
         _sampleLoader = GetComponent<TrackSampleLoader>();
+
+        _pitchDetectionController = new TrackPitchDetectionController(
+            _audioPlayer,
+            HandlePitchDetectionStateChanged,
+            HandleRootNoteDetected
+        );
 
         if (_controlsUI == null) _controlsUI = GetComponentInChildren<TrackControlsUI>(true);
         if (_gridUI == null) _gridUI = GetComponentInChildren<TrackGridUI>(true);
@@ -76,7 +84,8 @@ public class TrackRow : MonoBehaviour
 
     private void OnDisable()
     {
-        CancelPitchAnalysis();
+        _sampleLoader?.CancelLoading();
+        _pitchDetectionController?.Cancel();
 
         if (PatternManager.Instance != null)
         {
@@ -162,7 +171,7 @@ public class TrackRow : MonoBehaviour
             _audioPlayer.SetRootNote(newNote);
         }
 
-        // PlayImmediate();
+        _pitchDetectionController?.ClearNotFound();
     }
 
     public void SetVolume(float volume)
@@ -245,10 +254,8 @@ public class TrackRow : MonoBehaviour
     {
         if (node == null) return;
 
-        // Отменяем предыдущий анализ и делаем его результат устаревшим.
-        CancelPitchAnalysis();
-
-        int requestId = _sampleRequestId;
+        // Отменяем анализ предыдущего сэмпла сразу при новом запросе.
+        _pitchDetectionController?.Cancel();
 
         _sampleLoader.LoadSample(
             node,
@@ -256,11 +263,8 @@ public class TrackRow : MonoBehaviour
             _controlsUI,
             loadedClip =>
             {
-                if (loadedClip == null ||
-                    requestId != _sampleRequestId)
-                {
+                if (loadedClip == null)
                     return;
-                }
 
                 if (ChannelSettingsUI.Instance != null &&
                     ChannelSettingsUI.Instance.CurrentTrack == this)
@@ -268,93 +272,29 @@ public class TrackRow : MonoBehaviour
                     ChannelSettingsUI.Instance.UpdateSampleNameVisual(this);
                 }
 
-                AnalyzeRootNoteAsync(loadedClip, requestId);
+                _pitchDetectionController?.Start(loadedClip);
             }
         );
     }
 
-    private async void AnalyzeRootNoteAsync(
-    AudioClip clip,
-    int requestId)
+    private void HandlePitchDetectionStateChanged(
+        RootNoteDetectionState state)
     {
-        if (clip == null || requestId != _sampleRequestId)
-            return;
-
-        CancellationTokenSource cancellation =
-            CancellationTokenSource.CreateLinkedTokenSource(
-                Application.exitCancellationToken
-            );
-
-        _pitchAnalysisCancellation = cancellation;
-
-        try
-        {
-            PitchDetectionResult result =
-                await AudioPitchDetector.AnalyzeAsync(
-                    clip,
-                    cancellation.Token
-                );
-
-            // Не применяем результат от старого сэмпла.
-            if (this == null ||
-                cancellation.IsCancellationRequested ||
-                requestId != _sampleRequestId ||
-                _audioPlayer == null ||
-                _audioPlayer.CurrentClip != clip)
-            {
-                return;
-            }
-
-            if (result.Success)
-            {
-                _trackSettings.detectedRootNote = result.Note;
-
-                SetRootNote(result.Note);
-            }
-
-            if (ChannelSettingsUI.Instance != null &&
-                ChannelSettingsUI.Instance.CurrentTrack == this)
-            {
-                ChannelSettingsUI.Instance.UpdateSampleNameVisual(this);
-            }
-        }
-        catch (OperationCanceledException)
-        {
-            // Отмена — штатная ситуация при замене сэмпла.
-        }
-        catch (System.Exception exception)
-        {
-            Debug.LogException(exception);
-        }
-        finally
-        {
-            if (_pitchAnalysisCancellation == cancellation)
-            {
-                _pitchAnalysisCancellation = null;
-            }
-
-            cancellation.Dispose();
-        }
+        ChannelSettingsUI.Instance?.UpdateRootNoteVisual(this);
     }
 
-    private void CancelPitchAnalysis()
+    private void HandleRootNoteDetected(int detectedNote)
     {
-        _sampleRequestId++;
-
-        if (_pitchAnalysisCancellation == null)
-            return;
-
-        _pitchAnalysisCancellation.Cancel();
-
-        // Dispose выполнится в finally самого анализа.
-        _pitchAnalysisCancellation = null;
+        _trackSettings.detectedRootNote = detectedNote;
+        SetRootNote(detectedNote);
     }
 
     public void SetupFromExistingClip(AudioClip clip, string sampleName)
     {
         if (clip == null) return;
 
-        CancelPitchAnalysis();
+        _sampleLoader?.CancelLoading();
+        _pitchDetectionController?.Cancel();
 
         _audioPlayer.SetClip(clip, sampleName, isOwnedInstance: false);
 
@@ -421,7 +361,8 @@ public class TrackRow : MonoBehaviour
     /// Сброс состояния дорожки при возврате в пул объектов
     public void ResetTrackState()
     {
-        CancelPitchAnalysis();
+        _sampleLoader?.CancelLoading();
+        _pitchDetectionController?.Cancel();
 
         // Закрываем окно настроек, если оно было открыто
         if (ChannelSettingsUI.Instance != null && ChannelSettingsUI.Instance.CurrentTrack == this)
@@ -445,4 +386,5 @@ public class TrackRow : MonoBehaviour
         _audioPlayer.ApplySettings(_trackSettings);
         _audioPlayer.SetClip(null, string.Empty);
     }
+
 }

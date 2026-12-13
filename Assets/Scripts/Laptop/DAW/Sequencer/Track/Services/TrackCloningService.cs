@@ -46,16 +46,39 @@ public static class TrackCloningService
         TrackFactory factory,
         PatternManager patternManager)
     {
-        if (sourceTrack == null || tracksList == null || factory == null || patternManager == null)
+        if (sourceTrack == null ||
+            tracksList == null ||
+            factory == null ||
+            patternManager == null)
+        {
             return null;
+        }
+
+        // Считываем статус до создания клона.
+        RootNoteDetectionState sourceRootNoteStatus = sourceTrack.RootNoteStatus;
+
+        // Защита на уровне логики: UI-блокировку можно обойти другим вызовом.
+        if (sourceRootNoteStatus == RootNoteDetectionState.Detecting)
+        {
+            Debug.LogWarning(
+                "Нельзя клонировать дорожку во время определения Root Note.",
+                sourceTrack
+            );
+            return null;
+        }
 
         int sourceIndex = tracksList.IndexOf(sourceTrack);
-        if (sourceIndex < 0) return null;
+        if (sourceIndex < 0)
+            return null;
 
         int targetIndex = sourceIndex + 1;
 
-        TrackRow clonedTrack = factory.CreateTrack(sourceTrack.transform.GetSiblingIndex() + 1);
-        if (clonedTrack == null) return null;
+        TrackRow clonedTrack = factory.CreateTrack(
+            sourceTrack.transform.GetSiblingIndex() + 1
+        );
+
+        if (clonedTrack == null)
+            return null;
 
         // Сначала убеждаемся, что место можно вставить во все паттерны.
         if (!patternManager.InsertTrackAt(targetIndex))
@@ -78,7 +101,12 @@ public static class TrackCloningService
             );
         }
 
+        // Копируем пользовательские настройки, включая текущую и найденную ноты.
         clonedTrack.ApplySettings(sourceTrack.Settings);
+
+        // Переносим завершённый статус анализа без повторного анализа клипа.
+        clonedTrack.RestoreRootNoteDetectionResult(sourceRootNoteStatus);
+
         return clonedTrack;
     }
 }

@@ -81,6 +81,29 @@ public sealed class TrackPitchDetectionController
             SetState(RootNoteDetectionState.Idle);
     }
 
+    /// <summary>
+    /// Восстанавливает итог анализа при клонировании дорожки.
+    /// Повторный анализ не запускается.
+    /// </summary>
+    public void RestoreResultState(RootNoteDetectionState resultState)
+    {
+        // Не позволяем перезаписать состояние активного анализа.
+        if (_analysisCancellation != null ||
+            State == RootNoteDetectionState.Detecting)
+        {
+            return;
+        }
+
+        // Восстанавливаем только завершённые результаты.
+        if (resultState != RootNoteDetectionState.Detected &&
+            resultState != RootNoteDetectionState.NotFound)
+        {
+            return;
+        }
+
+        SetState(resultState);
+    }
+
     private async void RunAnalysisAsync(
         AudioClip clip,
         int requestId,

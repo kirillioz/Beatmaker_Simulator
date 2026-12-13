@@ -17,6 +17,11 @@ public class TrackRow : MonoBehaviour
             ? _pitchDetectionController.State
             : RootNoteDetectionState.Idle;
 
+    /// <summary>
+    /// Уведомляет подписчиков об изменении состояния определения Root Note.
+    /// </summary>
+    public event System.Action<RootNoteDetectionState> RootNoteStatusChanged;
+
     private TrackAudioPlayer _audioPlayer;
     private TrackSampleLoader _sampleLoader;
 
@@ -174,6 +179,16 @@ public class TrackRow : MonoBehaviour
         _pitchDetectionController?.ClearNotFound();
     }
 
+    /// <summary>
+    /// Восстанавливает итог Pitch Detection в клонированной дорожке.
+    /// Не запускает повторный анализ аудиоклипа.
+    /// </summary>
+    public void RestoreRootNoteDetectionResult(
+        RootNoteDetectionState resultState)
+    {
+        _pitchDetectionController?.RestoreResultState(resultState);
+    }
+
     public void SetVolume(float volume)
     {
         _trackSettings.outVolume = volume;
@@ -280,6 +295,8 @@ public class TrackRow : MonoBehaviour
     private void HandlePitchDetectionStateChanged(
         RootNoteDetectionState state)
     {
+        RootNoteStatusChanged?.Invoke(state);
+
         ChannelSettingsUI.Instance?.UpdateRootNoteVisual(this);
     }
 

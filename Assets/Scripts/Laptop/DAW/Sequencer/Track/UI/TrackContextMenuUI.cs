@@ -38,23 +38,33 @@ public class TrackContextMenuUI : MonoBehaviour, ICloseable
         _clearButton.onClick.RemoveListener(HandleClearClick);
         _deleteButton.onClick.RemoveListener(HandleDeleteClick);
         _cloneButton.onClick.RemoveListener(HandleCloneClick);
+
+        UnsubscribeFromCurrentTarget();
     }
 
     public void Open(TrackRow targetTrack, RectTransform anchor)
     {
-        if (targetTrack == null || anchor == null || _menuPanel == null) return;
+        if (targetTrack == null || anchor == null || _menuPanel == null)
+            return;
+
+        UnsubscribeFromCurrentTarget();
+
         _currentTargetTrack = targetTrack;
+        _currentTargetTrack.RootNoteStatusChanged += HandleRootNoteStatusChanged;
+
+        UpdateCloneButtonInteractable(targetTrack.RootNoteStatus);
 
         gameObject.SetActive(true);
         _isOpen = true;
 
-        // Принудительно пересчитываем размеры меню, чтобы знать его точную высоту
+        // Принудительно пересчитываем размеры меню, чтобы знать его точную высоту.
         LayoutRebuilder.ForceRebuildLayoutImmediate(_menuPanel);
 
-        // Умное позиционирование (вверх или вниз)
+        // Умное позиционирование (вверх или вниз).
         PositionMenu(anchor);
 
-        if (_backdrop != null) _backdrop.Show(this);
+        if (_backdrop != null)
+            _backdrop.Show(this);
     }
 
     private void PositionMenu(RectTransform anchor)
@@ -72,28 +82,28 @@ public class TrackContextMenuUI : MonoBehaviour, ICloseable
         }
 
         // Получаем углы кнопки:
-        // [0] - левый нижний, [1] - левый верхний, [2] - правый верхний, [3] - правый нижний
+        // [0] - левый нижний, [1] - левый верхний, [2] - правый верхний, [3] - правый нижний.
         Vector3[] anchorCorners = new Vector3[4];
         anchor.GetWorldCorners(anchorCorners);
 
-        // Переводим нижний край кнопки в локальные координаты родителя меню
+        // Переводим нижний край кнопки в локальные координаты родителя меню.
         Vector2 screenBottom = RectTransformUtility.WorldToScreenPoint(cam, anchorCorners[0]);
         RectTransformUtility.ScreenPointToLocalPointInRectangle(parentRect, screenBottom, cam, out Vector2 localBottom);
 
         float menuHeight = _menuPanel.rect.height;
 
-        // Проверяем: влезает ли меню вниз, не перекрывая нижний статус-бар
+        // Проверяем: влезает ли меню вниз, не перекрывая нижний статус-бар.
         bool fitsBelow = (localBottom.y - menuHeight) >= (parentRect.rect.yMin + _bottomPadding);
 
         if (fitsBelow)
         {
-            // Открываем ВНИЗ: верх меню цепляется к низу кнопки
+            // Открываем ВНИЗ: верх меню цепляется к низу кнопки.
             _menuPanel.pivot = new Vector2(0f, 1f);
             _menuPanel.position = anchorCorners[0];
         }
         else
         {
-            // Открываем ВВЕРХ: низ меню цепляется к верху кнопки
+            // Открываем ВВЕРХ: низ меню цепляется к верху кнопки.
             _menuPanel.pivot = new Vector2(0f, 0f);
             _menuPanel.position = anchorCorners[1];
         }
@@ -101,37 +111,59 @@ public class TrackContextMenuUI : MonoBehaviour, ICloseable
 
     public void Close()
     {
+        UnsubscribeFromCurrentTarget();
+
         _isOpen = false;
         _currentTargetTrack = null;
         gameObject.SetActive(false);
 
-        if (_backdrop != null) _backdrop.Hide();
+        if (_backdrop != null)
+            _backdrop.Hide();
     }
 
     private void HandleClearClick()
     {
         if (_currentTargetTrack != null)
-        {
             _currentTargetTrack.ClearSteps();
-        }
+
         Close();
     }
 
     private void HandleDeleteClick()
     {
         if (_currentTargetTrack != null)
-        {
             TrackManager.Instance?.DeleteTrack(_currentTargetTrack);
-        }
+
         Close();
     }
 
     private void HandleCloneClick()
     {
-        if (_currentTargetTrack != null)
+        if (_currentTargetTrack != null &&
+            _currentTargetTrack.RootNoteStatus != RootNoteDetectionState.Detecting)
         {
             TrackManager.Instance?.CloneTrack(_currentTargetTrack);
         }
+
         Close();
+    }
+
+    private void HandleRootNoteStatusChanged(RootNoteDetectionState state)
+    {
+        UpdateCloneButtonInteractable(state);
+    }
+
+    private void UpdateCloneButtonInteractable(RootNoteDetectionState state)
+    {
+        if (_cloneButton != null)
+            _cloneButton.interactable = state != RootNoteDetectionState.Detecting;
+    }
+
+    private void UnsubscribeFromCurrentTarget()
+    {
+        if (_currentTargetTrack != null)
+        {
+            _currentTargetTrack.RootNoteStatusChanged -= HandleRootNoteStatusChanged;
+        }
     }
 }

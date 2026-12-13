@@ -1,4 +1,5 @@
-using UnityEngine;
+using System.Threading;
+using Mathf = PitchMath;
 
 public class PitchCandidateAggregator
 {
@@ -17,7 +18,8 @@ public class PitchCandidateAggregator
         out float selectedFrequency,
         out float averageCmnd,
         out int supportingWindows,
-        out float supportRatio)
+        out float supportRatio,
+        CancellationToken cancellationToken = default)
     {
         selectedFrequency = 0f;
         averageCmnd = 1f;
@@ -44,6 +46,8 @@ public class PitchCandidateAggregator
 
         for (int i = 0; i < candidateCount; i++)
         {
+            cancellationToken.ThrowIfCancellationRequested();
+
             PitchCandidate current = candidates[i];
 
             if (!IsValidCandidate(current))
@@ -70,9 +74,6 @@ public class PitchCandidateAggregator
 
                 if (passesThreshold)
                 {
-                    // Предпочитаем первый минимум ниже порога:
-                    // наименьший Lag.
-
                     if (!foundStrictCandidate ||
                         candidate.Lag < candidates[selectedIndex].Lag)
                     {
@@ -82,9 +83,6 @@ public class PitchCandidateAggregator
                 }
                 else if (!foundStrictCandidate)
                 {
-                    // Если строгого кандидата нет,
-                    // сохраняем минимум с лучшим CMND.
-
                     if (selectedIndex < 0 ||
                         candidate.Cmnd < candidates[selectedIndex].Cmnd)
                     {
@@ -116,16 +114,18 @@ public class PitchCandidateAggregator
         if (windowCount == 0)
             return false;
 
-
         // 2. Сравниваем частоты между окнами.
 
         int bestGroupCount = 0;
         int bestStrictCount = 0;
+
         float bestAverageCmnd = float.MaxValue;
         float bestFrequency = 0f;
 
         for (int seedIndex = 0; seedIndex < windowCount; seedIndex++)
         {
+            cancellationToken.ThrowIfCancellationRequested();
+
             float seedFrequency = _windowFrequencies[seedIndex];
 
             int groupCount = 0;
@@ -148,8 +148,6 @@ public class PitchCandidateAggregator
 
                 if (_windowPassedThreshold[i])
                     strictCount++;
-
-                // Используем логарифмическое среднее частот.
 
                 double weight = 1.0 / (0.05 + _windowCmnd[i]);
 
@@ -180,10 +178,6 @@ public class PitchCandidateAggregator
                 (float)(weightedLogFrequency / totalWeight)
             );
 
-            // Сначала сравниваем количество поддерживающих окон,
-            // затем число кандидатов, прошедших строгий порог,
-            // затем среднее CMND.
-
             bool isBetter =
                 strictCount > bestStrictCount ||
                 (strictCount == bestStrictCount &&
@@ -204,32 +198,24 @@ public class PitchCandidateAggregator
         if (bestGroupCount == 0)
             return false;
 
-        // Не позволяем слабым кандидатам
-        // формировать итоговую Root Note.
+        // Сохраняем прежнюю проверку строгих кандидатов.
 
         int requiredStrictWindows = Mathf.CeilToInt(
             bestGroupCount * 0.5f
         );
 
         if (bestStrictCount < requiredStrictWindows)
-        {
-            Debug.LogWarning(
-                "[PitchAggregator] Недостаточно достоверных окон | " +
-                $"Strong: {bestStrictCount}/{bestGroupCount} | " +
-                $"Average CMND: {bestAverageCmnd:F3}"
-            );
-
             return false;
-        }
 
         selectedFrequency = bestFrequency;
         averageCmnd = bestAverageCmnd;
         supportingWindows = bestGroupCount;
-        supportRatio = bestGroupCount / (float)totalWindowCount;
+
+        supportRatio =
+            bestGroupCount / (float)totalWindowCount;
 
         return true;
     }
-
 
     private bool IsValidCandidate(PitchCandidate candidate)
     {
@@ -243,7 +229,6 @@ public class PitchCandidateAggregator
             !float.IsInfinity(candidate.Cmnd);
     }
 
-
     private bool AreFrequenciesClose(float a, float b)
     {
         float cents = Mathf.Abs(
@@ -252,7 +237,6 @@ public class PitchCandidateAggregator
 
         return cents <= FREQUENCY_TOLERANCE_CENTS;
     }
-
 
     private int FindWindow(int windowStart, int count)
     {
@@ -264,7 +248,6 @@ public class PitchCandidateAggregator
 
         return -1;
     }
-
 
     private void EnsureCapacity(int capacity)
     {

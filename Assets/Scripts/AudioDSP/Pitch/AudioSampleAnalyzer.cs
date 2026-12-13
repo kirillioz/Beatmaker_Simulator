@@ -1,70 +1,43 @@
+using System;
 using UnityEngine;
 
 public class AudioSampleAnalyzer
 {
-    // Размер одного окна: примерно 372 мс при 44,1 кГц.
     public const int WINDOW_SIZE = 16384;
-
-    // Смещение между окнами: 50% перекрытия.
     public const int HOP_SIZE = 8192;
 
-    // Буфер исходных аудиоданных с учётом каналов.
-    private float[] _interleavedBuffer = new float[0];
+    private float[] _interleavedBuffer = Array.Empty<float>();
 
-
-    /// <summary>
-    /// Возвращает количество окон для анализа AudioClip.
-    /// Последнее окно выравнивается по концу сэмпла.
-    /// </summary>
-    public int GetWindowCount(
-        int totalSamples,
-        int windowSize,
-        int hopSize)
+    public int GetWindowCount(int totalSamples)
     {
-        if (windowSize <= 0 ||
-            hopSize <= 0 ||
-            totalSamples < windowSize)
-        {
+        if (totalSamples < WINDOW_SIZE)
             return 0;
-        }
 
-        int lastStart = totalSamples - windowSize;
+        int lastStart = totalSamples - WINDOW_SIZE;
 
-        return 1 + Mathf.CeilToInt(
-            lastStart / (float)hopSize
+        return 1 + (int)Math.Ceiling(
+            lastStart / (double)HOP_SIZE
         );
     }
 
-
-    /// <summary>
-    /// Возвращает начальную позицию окна в аудиосэмплах.
-    /// </summary>
     public int GetWindowStartSample(
         int windowIndex,
-        int totalSamples,
-        int windowSize,
-        int hopSize)
+        int totalSamples)
     {
-        int windowCount = GetWindowCount(
-            totalSamples,
-            windowSize,
-            hopSize
-        );
+        int windowCount = GetWindowCount(totalSamples);
 
         if (windowIndex < 0 || windowIndex >= windowCount)
             return -1;
 
-        int regularStart = windowIndex * hopSize;
-        int lastStart = totalSamples - windowSize;
+        int regularStart = windowIndex * HOP_SIZE;
+        int lastStart = totalSamples - WINDOW_SIZE;
 
-        // Последнее окно обязательно должно помещаться в клип.
-        return Mathf.Min(regularStart, lastStart);
+        return Math.Min(regularStart, lastStart);
     }
 
-
     /// <summary>
-    /// Читает заданное окно AudioClip и преобразует его в Mono.
-    /// Удаляет DC Offset и рассчитывает RMS.
+    /// Читает одно окно AudioClip.
+    /// Вызывать только из главного потока Unity.
     /// </summary>
     public bool TryReadMonoWindow(
         AudioClip clip,
@@ -83,7 +56,6 @@ public class AudioSampleAnalyzer
             return false;
         }
 
-        // Проверяем границы окна.
         if (startSample < 0 ||
             startSample + monoBuffer.Length > clip.samples)
         {
@@ -92,30 +64,24 @@ public class AudioSampleAnalyzer
 
         int channels = clip.channels;
 
-        // Рассчитываем размер исходного буфера.
         int requiredSamples = monoBuffer.Length * channels;
 
-        // Переиспользуем буфер, чтобы не создавать массив
-        // заново при каждом окне анализа.
         if (_interleavedBuffer.Length != requiredSamples)
         {
             _interleavedBuffer = new float[requiredSamples];
         }
 
-        // Читаем аудиоданные из клипа.
         if (!clip.GetData(_interleavedBuffer, startSample))
-        {
             return false;
-        }
 
-
-        // 1. Преобразуем многоканальный сигнал в Mono.
+        // 1. Stereo / Multichannel -> Mono.
 
         double sampleSum = 0.0;
 
         for (int frame = 0; frame < monoBuffer.Length; frame++)
         {
             float channelSum = 0f;
+
             int frameStart = frame * channels;
 
             for (int channel = 0; channel < channels; channel++)
@@ -128,15 +94,17 @@ public class AudioSampleAnalyzer
             float monoSample = channelSum / channels;
 
             monoBuffer[frame] = monoSample;
+
             sampleSum += monoSample;
         }
 
-
-        // 2. Удаляем постоянную составляющую (DC Offset).
+        // 2. Удаление DC Offset.
 
         float mean = (float)(
             sampleSum / monoBuffer.Length
         );
+
+        // 3. RMS.
 
         double squaredSum = 0.0;
 
@@ -145,14 +113,12 @@ public class AudioSampleAnalyzer
             float sample = monoBuffer[i] - mean;
 
             monoBuffer[i] = sample;
+
             squaredSum += sample * sample;
         }
 
-
-        // 3. Рассчитываем RMS.
-
-        rms = Mathf.Sqrt(
-            (float)(squaredSum / monoBuffer.Length)
+        rms = (float)Math.Sqrt(
+            squaredSum / monoBuffer.Length
         );
 
         return true;

@@ -1,4 +1,7 @@
+using System;
+using System.Threading;
 using UnityEngine;
+
 
 [RequireComponent(typeof(TrackAudioPlayer))]
 [RequireComponent(typeof(TrackSampleLoader))]
@@ -8,6 +11,9 @@ public class TrackRow : MonoBehaviour
     [SerializeField] private TrackGridUI _gridUI;
     [SerializeField] private TrackControlsUI _controlsUI;
     [SerializeField] private TrackSettings _trackSettings = new TrackSettings();
+
+    private CancellationTokenSource _pitchAnalysisCancellation;
+    private int _sampleRequestId;
 
     private TrackAudioPlayer _audioPlayer;
     private TrackSampleLoader _sampleLoader;
@@ -70,6 +76,8 @@ public class TrackRow : MonoBehaviour
 
     private void OnDisable()
     {
+        CancelPitchAnalysis();
+
         if (PatternManager.Instance != null)
         {
             PatternManager.Instance.OnPatternSelected -= UpdateSteps;
@@ -236,35 +244,122 @@ public class TrackRow : MonoBehaviour
     public void SetupSample(BrowserNode node)
     {
         if (node == null) return;
-        _sampleLoader.LoadSample(node, _audioPlayer, _controlsUI, loadedClip =>
-        {
-            // Когда сэмпл догрузился в память — сканируем ноту
-            if (AudioPitchDetector.TryDetectPitch(loadedClip, out int detectedNote))
+
+        // Отменяем предыдущий анализ и делаем его результат устаревшим.
+        CancelPitchAnalysis();
+
+        int requestId = _sampleRequestId;
+
+        _sampleLoader.LoadSample(
+            node,
+            _audioPlayer,
+            _controlsUI,
+            loadedClip =>
             {
-                _trackSettings.detectedRootNote = detectedNote;
-                SetRootNote(detectedNote);
+                if (loadedClip == null ||
+                    requestId != _sampleRequestId)
+                {
+                    return;
+                }
+
+                if (ChannelSettingsUI.Instance != null &&
+                    ChannelSettingsUI.Instance.CurrentTrack == this)
+                {
+                    ChannelSettingsUI.Instance.UpdateSampleNameVisual(this);
+                }
+
+                AnalyzeRootNoteAsync(loadedClip, requestId);
             }
-            else
-            {
-                Debug.LogWarning(
-                    $"[TrackRow] Не удалось определить Root Note: {loadedClip.name}"
+        );
+    }
+
+    private async void AnalyzeRootNoteAsync(
+    AudioClip clip,
+    int requestId)
+    {
+        if (clip == null || requestId != _sampleRequestId)
+            return;
+
+        CancellationTokenSource cancellation =
+            CancellationTokenSource.CreateLinkedTokenSource(
+                Application.exitCancellationToken
+            );
+
+        _pitchAnalysisCancellation = cancellation;
+
+        try
+        {
+            PitchDetectionResult result =
+                await AudioPitchDetector.AnalyzeAsync(
+                    clip,
+                    cancellation.Token
                 );
+
+            // Не применяем результат от старого сэмпла.
+            if (this == null ||
+                cancellation.IsCancellationRequested ||
+                requestId != _sampleRequestId ||
+                _audioPlayer == null ||
+                _audioPlayer.CurrentClip != clip)
+            {
+                return;
             }
 
-            // Если окно настроек канала открыто прямо сейчас — обновляем в нем визуализацию ноты
+            if (result.Success)
+            {
+                _trackSettings.detectedRootNote = result.Note;
+
+                SetRootNote(result.Note);
+            }
+
             if (ChannelSettingsUI.Instance != null &&
                 ChannelSettingsUI.Instance.CurrentTrack == this)
             {
                 ChannelSettingsUI.Instance.UpdateSampleNameVisual(this);
             }
-        });
+        }
+        catch (OperationCanceledException)
+        {
+            // Отмена — штатная ситуация при замене сэмпла.
+        }
+        catch (System.Exception exception)
+        {
+            Debug.LogException(exception);
+        }
+        finally
+        {
+            if (_pitchAnalysisCancellation == cancellation)
+            {
+                _pitchAnalysisCancellation = null;
+            }
+
+            cancellation.Dispose();
+        }
+    }
+
+    private void CancelPitchAnalysis()
+    {
+        _sampleRequestId++;
+
+        if (_pitchAnalysisCancellation == null)
+            return;
+
+        _pitchAnalysisCancellation.Cancel();
+
+        // Dispose выполнится в finally самого анализа.
+        _pitchAnalysisCancellation = null;
     }
 
     public void SetupFromExistingClip(AudioClip clip, string sampleName)
     {
         if (clip == null) return;
+
+        CancelPitchAnalysis();
+
         _audioPlayer.SetClip(clip, sampleName, isOwnedInstance: false);
-        if (_controlsUI != null) _controlsUI.SetSampleName(sampleName);
+
+        if (_controlsUI != null)
+            _controlsUI.SetSampleName(sampleName);
 
         if (ChannelSettingsUI.Instance != null &&
             ChannelSettingsUI.Instance.CurrentTrack == this)
@@ -326,6 +421,8 @@ public class TrackRow : MonoBehaviour
     /// Сброс состояния дорожки при возврате в пул объектов
     public void ResetTrackState()
     {
+        CancelPitchAnalysis();
+
         // Закрываем окно настроек, если оно было открыто
         if (ChannelSettingsUI.Instance != null && ChannelSettingsUI.Instance.CurrentTrack == this)
         {

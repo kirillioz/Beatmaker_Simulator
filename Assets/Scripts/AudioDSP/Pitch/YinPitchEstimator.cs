@@ -1,34 +1,23 @@
-using UnityEngine;
+using System.Threading;
+using Mathf = PitchMath;
 
 public class YinPitchEstimator
 {
-    // Размер окна сравнения.
     private const int COMPARISON_SIZE = 8192;
 
-    // Диапазон частот.
     private const int MIN_PITCH_FREQUENCY = 25;
     private const int MAX_PITCH_FREQUENCY = 1000;
 
-    // Старый порог сохраняем.
-    // Теперь он будет использоваться при оценке кандидатов.
     public const float YIN_THRESHOLD = 0.16f;
 
-    // Буфер разностей.
     private float[] _differenceBuffer = new float[8192];
 
-
-    /// <summary>
-    /// Анализирует один Mono-участок аудио
-    /// и возвращает несколько лучших кандидатов.
-    ///
-    /// Результаты сортируются по CMND:
-    /// чем меньше значение, тем лучше периодичность.
-    /// </summary>
     public int AnalyzeWindow(
         float[] monoSamples,
         int sampleRate,
         int windowStartSample,
-        PitchCandidate[] candidates)
+        PitchCandidate[] candidates,
+        CancellationToken cancellationToken = default)
     {
         if (monoSamples == null ||
             candidates == null ||
@@ -39,14 +28,12 @@ public class YinPitchEstimator
             return 0;
         }
 
-        // 1. Определяем размер окна сравнения.
+        cancellationToken.ThrowIfCancellationRequested();
 
         int comparisonSize = Mathf.Min(
             COMPARISON_SIZE,
             monoSamples.Length / 2
         );
-
-        // 2. Определяем допустимые периоды.
 
         int minLag = Mathf.Max(
             2,
@@ -65,18 +52,18 @@ public class YinPitchEstimator
         if (maxLag <= minLag + 1)
             return 0;
 
-        // При необходимости увеличиваем рабочий буфер.
-
         if (_differenceBuffer.Length <= maxLag)
         {
             _differenceBuffer = new float[maxLag + 1];
         }
 
-
-        // 3. YIN Difference Function.
+        // 1. Difference Function.
 
         for (int lag = 1; lag <= maxLag; lag++)
         {
+            if ((lag & 15) == 0)
+                cancellationToken.ThrowIfCancellationRequested();
+
             double difference = 0.0;
 
             for (int i = 0; i < comparisonSize; i++)
@@ -91,13 +78,15 @@ public class YinPitchEstimator
             _differenceBuffer[lag] = (float)difference;
         }
 
-
-        // 4. Cumulative Mean Normalized Difference.
+        // 2. Cumulative Mean Normalized Difference.
 
         double cumulativeDifference = 0.0;
 
         for (int lag = 1; lag <= maxLag; lag++)
         {
+            if ((lag & 31) == 0)
+                cancellationToken.ThrowIfCancellationRequested();
+
             float currentDifference =
                 _differenceBuffer[lag];
 
@@ -116,18 +105,18 @@ public class YinPitchEstimator
                 );
         }
 
-
-        // 5. Собираем лучшие локальные минимумы.
+        // 3. Поиск локальных минимумов.
 
         int candidateCount = 0;
 
         for (int lag = minLag + 1; lag < maxLag; lag++)
         {
+            if ((lag & 31) == 0)
+                cancellationToken.ThrowIfCancellationRequested();
+
             float previous = _differenceBuffer[lag - 1];
             float current = _differenceBuffer[lag];
             float next = _differenceBuffer[lag + 1];
-
-            // Проверяем локальный минимум.
 
             if (current > previous || current >= next)
                 continue;
@@ -139,9 +128,11 @@ public class YinPitchEstimator
                 continue;
             }
 
-            // Уточняем положение минимума.
-
-            float refinedLag = RefineLag(lag, minLag, maxLag);
+            float refinedLag = RefineLag(
+                lag,
+                minLag,
+                maxLag
+            );
 
             if (refinedLag <= 0f)
                 continue;
@@ -156,16 +147,12 @@ public class YinPitchEstimator
                 continue;
             }
 
-            // Создаём кандидата.
-
             PitchCandidate candidate = new PitchCandidate(
                 frequency,
                 refinedLag,
                 current,
                 windowStartSample
             );
-
-            // Вставляем его в список лучших результатов.
 
             InsertCandidate(
                 candidates,
@@ -177,10 +164,6 @@ public class YinPitchEstimator
         return candidateCount;
     }
 
-
-    /// <summary>
-    /// Уточняет период параболической интерполяцией.
-    /// </summary>
     private float RefineLag(
         int lag,
         int minLag,
@@ -205,11 +188,6 @@ public class YinPitchEstimator
         return lag + Mathf.Clamp(offset, -0.5f, 0.5f);
     }
 
-
-    /// <summary>
-    /// Вставляет кандидата в отсортированный массив.
-    /// Меньший CMND имеет более высокий приоритет.
-    /// </summary>
     private void InsertCandidate(
         PitchCandidate[] candidates,
         ref int candidateCount,
@@ -224,7 +202,6 @@ public class YinPitchEstimator
             insertIndex++;
         }
 
-        // Кандидат хуже всех уже сохранённых.
         if (insertIndex >= candidates.Length)
             return;
 
@@ -232,8 +209,6 @@ public class YinPitchEstimator
             candidateCount,
             candidates.Length - 1
         );
-
-        // Освобождаем место под нового кандидата.
 
         for (int i = lastIndex; i > insertIndex; i--)
         {
@@ -243,8 +218,6 @@ public class YinPitchEstimator
         candidates[insertIndex] = candidate;
 
         if (candidateCount < candidates.Length)
-        {
             candidateCount++;
-        }
     }
 }

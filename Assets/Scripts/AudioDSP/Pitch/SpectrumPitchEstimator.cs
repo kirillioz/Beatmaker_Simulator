@@ -1,4 +1,4 @@
-
+using Mathf = PitchMath;
 using UnityEngine;
 
 public class SpectrumPitchEstimator

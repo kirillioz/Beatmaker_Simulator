@@ -29,7 +29,7 @@ public sealed class TrackPitchDetectionController
     }
 
     /// <summary>
-    /// Запускает анализ нового клипа. Предыдущий запрос отменяется.
+    /// Ставит анализ нового клипа в общую очередь. Предыдущий запрос отменяется.
     /// Вызывать из главного потока Unity.
     /// </summary>
     public void Start(AudioClip clip)
@@ -89,7 +89,7 @@ public sealed class TrackPitchDetectionController
         try
         {
             PitchDetectionResult result =
-                await AudioPitchDetector.AnalyzeAsync(
+                await PitchDetectionScheduler.Enqueue(
                     clip,
                     cancellation.Token
                 );

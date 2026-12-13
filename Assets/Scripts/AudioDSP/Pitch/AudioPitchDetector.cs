@@ -1,17 +1,30 @@
 using System;
 using System.Threading;
+using Unity.Profiling;
 using UnityEngine;
 
 public static class AudioPitchDetector
 {
-    //  оличество кадров между чтением и анализом соседних окон.
-    // Ѕольшее значение снижает пиковую нагрузку, но увеличивает врем€ анализа.
-    private const int FRAMES_BETWEEN_WINDOWS = 2;
+    // ћинимальный интервал между началами чтени€ соседних окон.
+    // ѕри значении 0.05 сек целева€ частота составл€ет примерно 20 окон в секунду.
+    private const double MIN_WINDOW_INTERVAL_SECONDS = 0.05d;
+
+    private static readonly ProfilerMarker ReadWindowMarker =
+        new("PitchDetection.ReadAudioWindow");
+
+    private static readonly ProfilerMarker PreprocessMarker =
+        new("PitchDetection.PreprocessMonoRMS");
+
+    private static readonly ProfilerMarker AnalyzeWindowMarker =
+        new("PitchDetection.YIN_FFT");
+
+    private static readonly ProfilerMarker CompleteMarker =
+        new("PitchDetection.Aggregation");
 
     /// <summary>
     /// јсинхронно анализирует AudioClip.
-    /// „тение AudioClip выполн€етс€ на главном потоке.
-    /// YIN, FFT и агрегаци€ выполн€ютс€ в фоновом потоке.
+    /// AudioClip.GetData выполн€етс€ на главном потоке.
+    /// Downmix, RMS, YIN, FFT и агрегаци€ выполн€ютс€ в фоновом потоке.
     /// </summary>
     public static async Awaitable<PitchDetectionResult> AnalyzeAsync(
         AudioClip clip,
@@ -33,9 +46,10 @@ public static class AudioPitchDetector
             return PitchDetectionResult.Failed;
 
         PitchAnalysisSession session = new();
+        float[] monoBuffer = new float[AudioSampleAnalyzer.WINDOW_SIZE];
 
-        float[] monoBuffer =
-            new float[AudioSampleAnalyzer.WINDOW_SIZE];
+        // ¬рем€, к которому должно начатьс€ следующее окно.
+        double nextWindowStartTime = Time.realtimeSinceStartupAsDouble;
 
         try
         {
@@ -45,10 +59,12 @@ public static class AudioPitchDetector
             {
                 cancellationToken.ThrowIfCancellationRequested();
 
-                // –азносим окна по кадрам, чтобы не создавать пик нагрузки.
-                for (int frame = 0; frame < FRAMES_BETWEEN_WINDOWS; frame++)
+                if (windowIndex > 0)
                 {
-                    await Awaitable.NextFrameAsync(cancellationToken);
+                    await WaitForNextWindowAsync(
+                        nextWindowStartTime,
+                        cancellationToken
+                    );
                 }
 
                 cancellationToken.ThrowIfCancellationRequested();
@@ -58,49 +74,94 @@ public static class AudioPitchDetector
                     sampleCount
                 );
 
-                // AudioClip.GetData разрешЄн только на главном потоке.
-                bool readSuccessful = sampleAnalyzer.TryReadMonoWindow(
-                    clip,
-                    startSample,
-                    monoBuffer,
-                    out float rms
-                );
+                bool readSuccessful;
+                float[] interleavedBuffer;
+                int channelCount;
 
-                if (!readSuccessful || rms < PitchAnalysisSession.MIN_SIGNAL_RMS)
+                // Unity API: чтение AudioClip остаЄтс€ на главном потоке.
+                using (ReadWindowMarker.Auto())
+                {
+                    readSuccessful = sampleAnalyzer.TryReadInterleavedWindow(
+                        clip,
+                        startSample,
+                        out interleavedBuffer,
+                        out channelCount
+                    );
+                }
+
+                if (!readSuccessful)
+                {
+                    // —охран€ем интервал между целевыми началами окон.
+                    nextWindowStartTime += MIN_WINDOW_INTERVAL_SECONDS;
                     continue;
+                }
 
-                // “олько численные вычислени€ уход€т в ThreadPool.
+                // „истые вычислени€ выполн€ютс€ в фоне.
                 await Awaitable.BackgroundThreadAsync();
-
                 cancellationToken.ThrowIfCancellationRequested();
 
-                session.AnalyzeWindow(
-                    monoBuffer,
-                    sampleRate,
-                    startSample,
-                    cancellationToken
-                );
+                float rms;
+
+                using (PreprocessMarker.Auto())
+                {
+                    rms = sampleAnalyzer.ConvertToMonoAndMeasure(
+                        interleavedBuffer,
+                        channelCount,
+                        monoBuffer
+                    );
+                }
+
+                if (rms >= PitchAnalysisSession.MIN_SIGNAL_RMS)
+                {
+                    using (AnalyzeWindowMarker.Auto())
+                    {
+                        session.AnalyzeWindow(
+                            monoBuffer,
+                            sampleRate,
+                            startSample,
+                            cancellationToken
+                        );
+                    }
+                }
 
                 await Awaitable.MainThreadAsync();
+
+                // ¬ажно: интервал отсчитываетс€ от предыдущего целевого старта,
+                // а не добавл€етс€ заново после окончани€ вычислений.
+                nextWindowStartTime += MIN_WINDOW_INTERVAL_SECONDS;
             }
 
             cancellationToken.ThrowIfCancellationRequested();
 
-            // ‘инальна€ агрегаци€ также выполн€етс€ в фоне.
+            // »тогова€ агрегаци€ также выполн€етс€ в фоне.
             await Awaitable.BackgroundThreadAsync();
-
             cancellationToken.ThrowIfCancellationRequested();
 
-            PitchDetectionResult result = session.Complete(cancellationToken);
+            PitchDetectionResult result;
+
+            using (CompleteMarker.Auto())
+            {
+                result = session.Complete(cancellationToken);
+            }
 
             await Awaitable.MainThreadAsync();
             return result;
         }
         catch
         {
-            // ¬ызывающий код получает исключение уже на главном потоке.
+            // ¬ызывающий код получает исключение на главном потоке Unity.
             await Awaitable.MainThreadAsync();
             throw;
+        }
+    }
+
+    private static async Awaitable WaitForNextWindowAsync(
+        double targetTime,
+        CancellationToken cancellationToken)
+    {
+        while (Time.realtimeSinceStartupAsDouble < targetTime)
+        {
+            await Awaitable.NextFrameAsync(cancellationToken);
         }
     }
 }

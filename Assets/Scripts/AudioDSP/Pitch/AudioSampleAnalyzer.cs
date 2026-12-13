@@ -1,6 +1,12 @@
 using System;
 using UnityEngine;
 
+/// <summary>
+/// Читает PCM-данные AudioClip и подготавливает их для Pitch Detection.
+/// AudioClip.GetData вызывается на главном потоке.
+/// Преобразование в mono, удаление DC Offset и RMS выполняются отдельно
+/// и могут безопасно запускаться в фоновом потоке.
+/// </summary>
 public class AudioSampleAnalyzer
 {
     public const int WINDOW_SIZE = 16384;
@@ -36,7 +42,100 @@ public class AudioSampleAnalyzer
     }
 
     /// <summary>
-    /// Читает одно окно AudioClip.
+    /// Копирует одно interleaved-окно из AudioClip.
+    /// Вызывать только из главного потока Unity.
+    /// Возвращённый буфер принадлежит этому анализатору и переиспользуется.
+    /// </summary>
+    public bool TryReadInterleavedWindow(
+        AudioClip clip,
+        int startSample,
+        out float[] interleavedBuffer,
+        out int channelCount)
+    {
+        interleavedBuffer = null;
+        channelCount = 0;
+
+        if (clip == null ||
+            clip.channels <= 0 ||
+            clip.frequency <= 0 ||
+            startSample < 0 ||
+            startSample > clip.samples - WINDOW_SIZE)
+        {
+            return false;
+        }
+
+        int channels = clip.channels;
+        int requiredSamples = WINDOW_SIZE * channels;
+
+        if (_interleavedBuffer.Length != requiredSamples)
+            _interleavedBuffer = new float[requiredSamples];
+
+        if (!clip.GetData(_interleavedBuffer, startSample))
+            return false;
+
+        interleavedBuffer = _interleavedBuffer;
+        channelCount = channels;
+        return true;
+    }
+
+    /// <summary>
+    /// Downmix в mono, удаление DC Offset и расчёт RMS.
+    /// Метод не обращается к Unity API и может выполняться в фоне.
+    /// </summary>
+    public float ConvertToMonoAndMeasure(
+        float[] interleavedBuffer,
+        int channelCount,
+        float[] monoBuffer)
+    {
+        if (interleavedBuffer == null ||
+            monoBuffer == null ||
+            monoBuffer.Length == 0 ||
+            channelCount <= 0 ||
+            interleavedBuffer.Length != monoBuffer.Length * channelCount)
+        {
+            return 0f;
+        }
+
+        double sampleSum = 0.0;
+
+        // 1. Stereo / Multichannel -> Mono.
+        for (int frame = 0; frame < monoBuffer.Length; frame++)
+        {
+            float channelSum = 0f;
+            int frameStart = frame * channelCount;
+
+            for (int channel = 0; channel < channelCount; channel++)
+            {
+                channelSum += interleavedBuffer[
+                    frameStart + channel
+                ];
+            }
+
+            float monoSample = channelSum / channelCount;
+            monoBuffer[frame] = monoSample;
+            sampleSum += monoSample;
+        }
+
+        // 2. Удаление DC Offset.
+        float mean = (float)(sampleSum / monoBuffer.Length);
+
+        // 3. RMS.
+        double squaredSum = 0.0;
+
+        for (int i = 0; i < monoBuffer.Length; i++)
+        {
+            float sample = monoBuffer[i] - mean;
+            monoBuffer[i] = sample;
+            squaredSum += sample * sample;
+        }
+
+        return (float)Math.Sqrt(
+            squaredSum / monoBuffer.Length
+        );
+    }
+
+    /// <summary>
+    /// Совместимый вспомогательный метод для возможных старых вызовов.
     /// Вызывать только из главного потока Unity.
     /// </summary>
     public bool TryReadMonoWindow(
@@ -47,78 +146,22 @@ public class AudioSampleAnalyzer
     {
         rms = 0f;
 
-        if (clip == null ||
-            monoBuffer == null ||
-            monoBuffer.Length < 4 ||
-            clip.channels <= 0 ||
-            clip.frequency <= 0)
+        if (monoBuffer == null || monoBuffer.Length != WINDOW_SIZE)
+            return false;
+
+        if (!TryReadInterleavedWindow(
+                clip,
+                startSample,
+                out float[] interleavedBuffer,
+                out int channelCount))
         {
             return false;
         }
 
-        if (startSample < 0 ||
-            startSample + monoBuffer.Length > clip.samples)
-        {
-            return false;
-        }
-
-        int channels = clip.channels;
-
-        int requiredSamples = monoBuffer.Length * channels;
-
-        if (_interleavedBuffer.Length != requiredSamples)
-        {
-            _interleavedBuffer = new float[requiredSamples];
-        }
-
-        if (!clip.GetData(_interleavedBuffer, startSample))
-            return false;
-
-        // 1. Stereo / Multichannel -> Mono.
-
-        double sampleSum = 0.0;
-
-        for (int frame = 0; frame < monoBuffer.Length; frame++)
-        {
-            float channelSum = 0f;
-
-            int frameStart = frame * channels;
-
-            for (int channel = 0; channel < channels; channel++)
-            {
-                channelSum += _interleavedBuffer[
-                    frameStart + channel
-                ];
-            }
-
-            float monoSample = channelSum / channels;
-
-            monoBuffer[frame] = monoSample;
-
-            sampleSum += monoSample;
-        }
-
-        // 2. Удаление DC Offset.
-
-        float mean = (float)(
-            sampleSum / monoBuffer.Length
-        );
-
-        // 3. RMS.
-
-        double squaredSum = 0.0;
-
-        for (int i = 0; i < monoBuffer.Length; i++)
-        {
-            float sample = monoBuffer[i] - mean;
-
-            monoBuffer[i] = sample;
-
-            squaredSum += sample * sample;
-        }
-
-        rms = (float)Math.Sqrt(
-            squaredSum / monoBuffer.Length
+        rms = ConvertToMonoAndMeasure(
+            interleavedBuffer,
+            channelCount,
+            monoBuffer
         );
 
         return true;

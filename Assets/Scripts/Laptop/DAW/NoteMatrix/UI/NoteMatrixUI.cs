@@ -22,7 +22,7 @@ public class NoteMatrixUI : MonoBehaviour
         _noteMatrixToolbarUI.OnClearClicked -= HandleClearNotes;
     }
 
-    public void Open(int trackIndex)
+    public void Open(int trackIndex, int rootNote)
     {
         _currentTrackIndex = trackIndex;
         gameObject.SetActive(true);
@@ -37,7 +37,7 @@ public class NoteMatrixUI : MonoBehaviour
 
         if (!_trackData.IsMatrixMode)
         {
-            _noteService.SyncStepsToNote(_trackData, MidiHelper.DEFAULT_NOTE);
+            _noteService.SyncStepsToNote(_trackData, rootNote);
             _trackData.SetMatrixMode(true);
         }
     }

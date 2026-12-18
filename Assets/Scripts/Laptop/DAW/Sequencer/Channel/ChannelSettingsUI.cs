@@ -363,9 +363,10 @@ public class ChannelSettingsUI : MonoBehaviour, ICloseable
             return;
 
         int trackIndex = _currentTrack.TrackIndex;
+        int rootNote = _currentTrack.Settings.rootNote;
         Close();
 
-        _noteMatrixUI.Open(trackIndex);
+        _noteMatrixUI.Open(trackIndex, rootNote);
     }
 
     private void UpdateWaveformVisuals()

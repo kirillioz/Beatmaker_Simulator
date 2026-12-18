@@ -13,6 +13,7 @@ public class TrackVoicePlayer : MonoBehaviour
 
     private void Awake()
     {
+        _voiceCount = Mathf.Max(1, _voiceCount);
         _voicesSources = new AudioSource[_voiceCount];
 
         for (int i = 0; i < _voiceCount; i++)

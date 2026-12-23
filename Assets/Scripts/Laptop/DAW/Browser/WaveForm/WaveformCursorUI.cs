@@ -16,7 +16,7 @@ public class WaveformCursorUI : MonoBehaviour
                 _cursorRect.gameObject.SetActive(true);
             }
 
-            _cursorRect.gameObject.SetActive(true);
+            if (_audioSource.clip.samples <= 0) return;
             float progress = (float)_audioSource.timeSamples / _audioSource.clip.samples;
             float x = progress * _trackArea.rect.width;
             _cursorRect.anchoredPosition = new Vector2(x, _cursorRect.anchoredPosition.y);

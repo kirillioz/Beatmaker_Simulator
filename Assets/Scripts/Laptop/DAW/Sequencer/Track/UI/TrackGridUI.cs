@@ -1,11 +1,13 @@
 using System;
 using UnityEngine;
+using UnityEngine.UI;
 
 public class TrackGridUI : MonoBehaviour
 {
     [SerializeField] private RectTransform _viewport;
     private RectTransform _gridRect;
     private SequencerStepUI[] _steps;
+    private NotePreviewGraphic _notePreview;
     private const int STEPS_PER_BAR = 16;
 
     // Глобально запоминает текущий скролл для всех дорожек в студии:
@@ -24,6 +26,22 @@ public class TrackGridUI : MonoBehaviour
             _steps[i].Initialize(i);
             _steps[i].onStepToggled += HandleChildStepToggled;
         }
+
+        GameObject preview = new GameObject("Note Preview", typeof(RectTransform),
+            typeof(CanvasRenderer), typeof(LayoutElement));
+        RectTransform rect = (RectTransform)preview.transform;
+        rect.SetParent(_gridRect, false);
+        rect.anchorMin = Vector2.zero;
+        rect.anchorMax = Vector2.one;
+        rect.offsetMin = Vector2.zero;
+        rect.offsetMax = Vector2.zero;
+        preview.GetComponent<LayoutElement>().ignoreLayout = true;
+        _notePreview = preview.AddComponent<NotePreviewGraphic>();
+        // The preview is visible only in matrix mode, when step buttons are hidden.
+        _notePreview.raycastTarget = true;
+        preview.AddComponent<UIHintTrigger>().SetText("Миниатюра нот этой дорожки");
+        _notePreview.color = new Color(0.55f, 0.9f, 0.5f, 1f);
+        preview.SetActive(false);
 
         _currentNormalizedScroll = _globalNormalizedScroll;
     }
@@ -47,7 +65,8 @@ public class TrackGridUI : MonoBehaviour
 
     public void FlashStep(int stepIndex)
     {
-        if (stepIndex >= 0 && stepIndex < _steps.Length)
+        if (_steps != null && stepIndex >= 0 && stepIndex < _steps.Length &&
+            _steps[stepIndex].isActiveAndEnabled)
         {
             _steps[stepIndex].Flash();
         }
@@ -86,18 +105,23 @@ public class TrackGridUI : MonoBehaviour
         _currentNormalizedScroll = _globalNormalizedScroll;
         ApplyScrollOffset();
 
+        PatternTrackData track = pattern.GetTrack(trackIndex);
+        bool showNotes = track != null && track.IsMatrixMode;
+        if (_notePreview != null)
+        {
+            _notePreview.SetTrack(showNotes ? track : null, stepCount);
+            _notePreview.gameObject.SetActive(showNotes);
+        }
+
         for (int i = 0; i < _steps.Length; i++)
         {
-            bool isVisible = i < totalVisibleSteps;
+            bool isVisible = !showNotes && i < totalVisibleSteps;
             _steps[i].gameObject.SetActive(isVisible);
 
             bool isAvailable = i < stepCount;
             _steps[i].SetAvailable(isAvailable);
 
-            if (isVisible && isAvailable)
-            {
-                _steps[i].SetState(pattern.GetStep(trackIndex, i));
-            }
+            _steps[i].SetState(isAvailable && pattern.GetStep(trackIndex, i));
         }
     }
 }

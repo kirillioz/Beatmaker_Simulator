@@ -1,4 +1,5 @@
 using UnityEngine;
+using System.Collections.Generic;
 
 [CreateAssetMenu(fileName = "HintDatabase", menuName = "DAW/Hint Database")]
 public class HintDatabaseSO : ScriptableObject
@@ -11,17 +12,20 @@ public class HintDatabaseSO : ScriptableObject
     }
 
     [SerializeField] private HintEntry[] _hints;
+    private Dictionary<HintID, string> _lookup;
 
     public string GetHint(HintID targetID)
     {
-        foreach (var entry in _hints)
+        if (_lookup == null)
         {
-            if (entry.id == targetID)
-            {
-                return entry.description;
-            }
+            _lookup = new Dictionary<HintID, string>(_hints?.Length ?? 0);
+            if (_hints != null)
+                foreach (var entry in _hints)
+                    _lookup[entry.id] = entry.description;
         }
 
-        return string.Empty;
+        return _lookup.TryGetValue(targetID, out string text) ? text : string.Empty;
     }
+
+    private void OnValidate() => _lookup = null;
 }

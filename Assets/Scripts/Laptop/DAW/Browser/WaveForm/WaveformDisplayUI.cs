@@ -4,122 +4,104 @@ using UnityEngine.UI;
 
 public class WaveformDisplayUI : MonoBehaviour
 {
+    private const int Width = 256;
+    private const int Height = 64;
+    private const int ChunkFrames = 4096;
+
     [SerializeField] private BrowserPlayingSample _playingSample;
     [SerializeField] private TextMeshProUGUI _WaveformText;
     [SerializeField] private RawImage _waveformImage;
     private Texture2D _waveformTexture;
-    private float[] _audioData;
+    private readonly Color32[] _pixels = new Color32[Width * Height];
+    private readonly float[] _peaks = new float[Width];
+    private float[] _chunk;
 
     private void Awake()
     {
-        _waveformTexture = new Texture2D(256, 64);
+        _waveformTexture = new Texture2D(Width, Height, TextureFormat.RGBA32, false);
         _waveformTexture.filterMode = FilterMode.Point;
-        _waveformImage.texture = _waveformTexture;
-        _WaveformText.text = "NO SAMPLE LOADED [--kHz / --BIT]";
-        ClearWaveform();
+        if (_waveformImage != null) _waveformImage.texture = _waveformTexture;
+        if (_WaveformText != null) _WaveformText.text = "NO SAMPLE LOADED [--kHz / --BIT]";
+        DrawPeaks();
     }
 
     private void OnEnable()
     {
-        _playingSample.onClipLoaded += HandleClipLoaded;
+        if (_playingSample != null) _playingSample.onClipLoaded += HandleClipLoaded;
     }
 
     private void OnDisable()
     {
-        _playingSample.onClipLoaded -= HandleClipLoaded;
+        if (_playingSample != null) _playingSample.onClipLoaded -= HandleClipLoaded;
     }
 
-    // Обрабатывать загруженный сигнал
+    private void OnDestroy()
+    {
+        if (_waveformTexture != null) Destroy(_waveformTexture);
+    }
+
     private void HandleClipLoaded(AudioClip clip)
     {
-        if (clip == null)
+        System.Array.Clear(_peaks, 0, _peaks.Length);
+        if (clip == null || clip.samples <= 0 || clip.channels <= 0)
         {
-            _WaveformText.text = "NO SAMPLE LOADED \r\n[--kHz / --BIT]";
-            ClearWaveform();
+            if (_WaveformText != null) _WaveformText.text = "NO SAMPLE LOADED [--kHz / --BIT]";
+            DrawPeaks();
             return;
         }
 
-        float frequency = clip.frequency / 1000f;
-        string channels = clip.channels == 1 ? "MONO" : "STEREO";
-        _WaveformText.text = $"[ {frequency:F1} kHz | {channels} | {clip.length:F2} s ]";
+        string channelsLabel = clip.channels == 1 ? "MONO" :
+            clip.channels == 2 ? "STEREO" : $"{clip.channels} CH";
+        if (_WaveformText != null)
+            _WaveformText.text = $"[ {clip.frequency / 1000f:F1} kHz | {channelsLabel} | {clip.length:F2} s ]";
 
-        int totalSamples = clip.samples * clip.channels;
+        int channels = clip.channels;
+        int framesPerColumn = (int)(((long)clip.samples + Width - 1) / Width);
+        int bufferLength = Mathf.Min(ChunkFrames, framesPerColumn) * channels;
+        if (_chunk == null || _chunk.Length != bufferLength) _chunk = new float[bufferLength];
 
-        // Выделяем память под буфер
-        if (_audioData == null || _audioData.Length != totalSamples)
+        // Bound main-thread work for long clips. Sample both ends of large bins.
+        for (int column = 0; column < Width; column++)
         {
-            _audioData = new float[totalSamples];
+            int start = (int)((long)column * clip.samples / Width);
+            int end = (int)((long)(column + 1) * clip.samples / Width);
+            end = Mathf.Max(start + 1, end);
+            int frames = Mathf.Min(ChunkFrames, end - start);
+            if (!ReadPeak(clip, start, frames, channels, column)) break;
+            if (end - start > ChunkFrames &&
+                !ReadPeak(clip, end - frames, frames, channels, column)) break;
         }
-
-        // Всегда проигрывать свежий звук в буфер
-        clip.GetData(_audioData, 0);
-        RenderWaveform(totalSamples);
+        DrawPeaks();
     }
 
-    private void RenderWaveform(int totalSamples)
+    private bool ReadPeak(AudioClip clip, int offset, int frames, int channels, int column)
     {
-        Color bgColor = new Color(0.05f, 0.08f, 0.05f);
-        Color waveColor = new Color(0.2f, 1f, 0.2f);
-
-        for (int x = 0; x < 256; x++)
+        if (!clip.GetData(_chunk, offset)) return false;
+        for (int frame = 0; frame < frames; frame++)
         {
-            for (int y = 0; y < 64; y++)
+            for (int channel = 0; channel < channels; channel++)
             {
-                _waveformTexture.SetPixel(x, y, bgColor);
+                float value = Mathf.Abs(_chunk[frame * channels + channel]);
+                if (value > _peaks[column]) _peaks[column] = value;
             }
         }
-
-        int step = totalSamples / 256;
-        if (step <= 0) step = 1; // защита от деления на ноль, если звук супер-короткий
-
-        int midY = 32; // середина по высоте
-
-        for (int x = 0; x < 256; x++)
-        {
-            // Находим максимальную громкость в этой пачке чисел
-            float maxVolume = 0f;
-            for (int i = 0; i < step; i++)
-            {
-                int sampleIndex = (x * step) + i;
-                if (sampleIndex < totalSamples)
-                {
-                    // Берем модуль громкости (Mathf.Abs), чтобы и +0.8 и -0.8 были одинаково высокими пиками
-                    float volume = Mathf.Abs(_audioData[sampleIndex]);
-                    if (volume > maxVolume) maxVolume = volume;
-                }
-            }
-
-            // Считаем высоту столбика в пикселях (от 0 до 31)
-            int height = (int)(maxVolume * 31);
-
-            // Рисуем вертикальный столбик от середины вверх и вниз
-            for (int y = midY - height; y <= midY + height; y++)
-            {
-                _waveformTexture.SetPixel(x, y, waveColor);
-            }
-        }
-
-        // ПРИМЕНЯЕМ РИСУНОК (отправляем картинку на видеокарту)
-        _waveformTexture.Apply();
+        return true;
     }
 
-    private void ClearWaveform()
+    private void DrawPeaks()
     {
-        Color bgColor = new Color(0.05f, 0.08f, 0.05f); // темный CRT фон
-        Color waveColor = new Color(0.2f, 1f, 0.2f);     // зеленый фосфор
-
-        // 1. Заливаем весь экран темным
-        for (int x = 0; x < 256; x++)
+        if (_waveformTexture == null) return;
+        Color32 background = new Color32(13, 20, 13, 255);
+        Color32 foreground = new Color32(51, 255, 51, 255);
+        for (int i = 0; i < _pixels.Length; i++) _pixels[i] = background;
+        int middle = Height / 2;
+        for (int x = 0; x < Width; x++)
         {
-            for (int y = 0; y < 64; y++)
-            {
-                _waveformTexture.SetPixel(x, y, bgColor);
-            }
-
-            // 2. Включаем атмосферу: рисуем тонкую зеленую линию тишины по центру (y = 32)
-            _waveformTexture.SetPixel(x, 32, waveColor);
+            int height = Mathf.FloorToInt(Mathf.Clamp01(_peaks[x]) * (middle - 1));
+            for (int y = middle - height; y <= middle + height; y++)
+                _pixels[y * Width + x] = foreground;
         }
-
-        _waveformTexture.Apply();
+        _waveformTexture.SetPixels32(_pixels);
+        _waveformTexture.Apply(false);
     }
 }

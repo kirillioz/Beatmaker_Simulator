@@ -208,6 +208,11 @@ public class TrackRow : MonoBehaviour
         _audioPlayer.SetPan(pan);
     }
 
+    public void ApplyEnvelopeSettings()
+    {
+        if (_audioPlayer != null) _audioPlayer.SetEnvelopes(_trackSettings);
+    }
+
     public void SetPitch(float semitones)
     {
         _trackSettings.pitch = semitones;
@@ -231,9 +236,28 @@ public class TrackRow : MonoBehaviour
     private void OnStepScheduled(int stepIndex, double scheduledDspTime)
     {
         var pattern = PatternManager.Instance?.CurrentPattern;
+        PatternTrackData track = pattern?.GetTrack(_trackIndex);
+        if (track != null && track.IsMatrixMode)
+        {
+            double secondsPerTick = 60.0 / DAW_Bpm.CurrentBpm / PatternData.TICKS_PER_BEAT;
+            int stepStart = stepIndex * PatternData.TICKS_PER_STEP;
+            int stepEnd = stepStart + PatternData.TICKS_PER_STEP;
+            for (int i = 0; i < track.NoteCount; i++)
+            {
+                NoteData note = track.GetNote(i);
+                if (note.startTick < stepStart || note.startTick >= stepEnd || note.durationTicks <= 0) continue;
+                double start = scheduledDspTime + (note.startTick - stepStart) * secondsPerTick;
+                _audioPlayer.PlayNoteScheduled(note, start, note.durationTicks * secondsPerTick,
+                    _trackSettings.samplePlaybackMode);
+            }
+            return;
+        }
         if (pattern != null && pattern.GetStep(_trackIndex, stepIndex))
         {
-            _audioPlayer.PlayScheduled(scheduledDspTime);
+            if (_trackSettings.samplePlaybackMode == SamplePlaybackMode.NoteLength)
+                _audioPlayer.PlayStepScheduled(scheduledDspTime, 60.0 / DAW_Bpm.CurrentBpm / 4.0);
+            else
+                _audioPlayer.PlayScheduled(scheduledDspTime);
         }
     }
 
@@ -243,6 +267,22 @@ public class TrackRow : MonoBehaviour
         if (!IsAudible) return;
 
         var pattern = PatternManager.Instance?.CurrentPattern;
+        PatternTrackData track = pattern?.GetTrack(_trackIndex);
+        if (track != null && track.IsMatrixMode)
+        {
+            int start = stepIndex * PatternData.TICKS_PER_STEP;
+            int end = start + PatternData.TICKS_PER_STEP;
+            for (int i = 0; i < track.NoteCount; i++)
+            {
+                int tick = track.GetNote(i).startTick;
+                if (tick >= start && tick < end)
+                {
+                    if (_controlsUI != null) _controlsUI.FlashLed();
+                    break;
+                }
+            }
+            return;
+        }
         if (pattern != null && pattern.GetStep(_trackIndex, stepIndex))
         {
             if (_gridUI != null) _gridUI.FlashStep(stepIndex);

@@ -42,7 +42,11 @@ public class DAW_Bpm : MonoBehaviour, IPointerDownHandler, IDragHandler, IScroll
 
     public void SetBpm(float newBpm)
     {
-        _currentBpm = Mathf.Clamp(newBpm, _lowerLimitBpm, _upperLimitBpm);
+        if (float.IsNaN(newBpm) || float.IsInfinity(newBpm)) return;
+        float minBpm = float.IsFinite(_lowerLimitBpm) ? Mathf.Clamp(_lowerLimitBpm, 1f, 2000f) : 1f;
+        float maxBpm = float.IsFinite(_upperLimitBpm) ? Mathf.Clamp(_upperLimitBpm, minBpm, 2000f) : 500f;
+        maxBpm = Mathf.Max(minBpm, maxBpm);
+        _currentBpm = Mathf.Clamp(newBpm, minBpm, maxBpm);
         CurrentBpm = _currentBpm;
         if (_bpmText != null)
         {

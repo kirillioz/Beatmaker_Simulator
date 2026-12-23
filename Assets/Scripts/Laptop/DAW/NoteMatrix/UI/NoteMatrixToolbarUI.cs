@@ -2,6 +2,7 @@ using System;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
+using UnityEngine.InputSystem;
 
 public class NoteMatrixToolbarUI : MonoBehaviour
 {
@@ -41,9 +42,27 @@ public class NoteMatrixToolbarUI : MonoBehaviour
     [SerializeField] private TMP_Text _textStepCount;
 
     public event Action OnClearClicked;
+    public event Action OnGhostChanged;
+    public bool GhostEnabled { get; private set; }
+    public MidiRootNote CurrentRoot { get; private set; }
+    public MusicalScale CurrentScale { get; private set; }
+    [SerializeField] private Button _btnGhost;
+    [SerializeField] private TMP_Text _textGhost;
 
     private void Awake()
     {
+        if (_textGhost == null && _btnGhost != null)
+            _textGhost = _btnGhost.GetComponentInChildren<TMP_Text>(true);
+        if (_textGhost != null) _textGhost.color = GhostEnabled ? _textActiveColor : _textInactiveColor;
+        if (_btnStepDec != null) _btnStepDec.onClick.AddListener(DecreaseSteps);
+        if (_btnStepInc != null) _btnStepInc.onClick.AddListener(IncreaseSteps);
+        if (_btnGhost != null) _btnGhost.onClick.AddListener(ToggleGhost);
+        if (PatternManager.Instance != null)
+        {
+            PatternManager.Instance.OnStepCountChanged += UpdateStepCount;
+            PatternManager.Instance.OnPatternSelected += HandlePatternSelected;
+            HandlePatternSelected(PatternManager.Instance.CurrentPattern);
+        }
         _btnDraw.onClick.AddListener(HandleDrawClicked);
         _btnDelete.onClick.AddListener(HandleDeleteClicked);
         _btnClear.onClick.AddListener(HandleClearClicked);
@@ -58,8 +77,26 @@ public class NoteMatrixToolbarUI : MonoBehaviour
         UpdateScaleText(MusicalScale.Off);
     }
 
+    private void OnEnable()
+    {
+        if (PatternManager.Instance == null) return;
+        PatternManager.Instance.OnStepCountChanged -= UpdateStepCount;
+        PatternManager.Instance.OnPatternSelected -= HandlePatternSelected;
+        PatternManager.Instance.OnStepCountChanged += UpdateStepCount;
+        PatternManager.Instance.OnPatternSelected += HandlePatternSelected;
+        HandlePatternSelected(PatternManager.Instance.CurrentPattern);
+    }
+
     private void OnDestroy()
     {
+        if (_btnStepDec != null) _btnStepDec.onClick.RemoveListener(DecreaseSteps);
+        if (_btnStepInc != null) _btnStepInc.onClick.RemoveListener(IncreaseSteps);
+        if (_btnGhost != null) _btnGhost.onClick.RemoveListener(ToggleGhost);
+        if (PatternManager.Instance != null)
+        {
+            PatternManager.Instance.OnStepCountChanged -= UpdateStepCount;
+            PatternManager.Instance.OnPatternSelected -= HandlePatternSelected;
+        }
         _btnDraw.onClick.RemoveListener(HandleDrawClicked);
         _btnDelete.onClick.RemoveListener(HandleDeleteClicked);
         _btnClear.onClick.RemoveListener(HandleClearClicked);
@@ -70,6 +107,29 @@ public class NoteMatrixToolbarUI : MonoBehaviour
 
         _btnScale.onClick.RemoveListener(HandleScaleButtonClicked);
         _scaleMenu.OnScaleSelected -= HandleScaleSelected;
+    }
+
+    private int StepChangeAmount()
+    {
+        Keyboard keyboard = Keyboard.current;
+        return keyboard != null && (keyboard.leftShiftKey.isPressed || keyboard.rightShiftKey.isPressed) ? 1 : 4;
+    }
+
+    private void DecreaseSteps() => PatternManager.Instance?.ChangeCurrentPatternStepCount(-StepChangeAmount());
+    private void IncreaseSteps() => PatternManager.Instance?.ChangeCurrentPatternStepCount(StepChangeAmount());
+    private void HandlePatternSelected(PatternData pattern)
+    {
+        if (pattern != null) UpdateStepCount(pattern.StepCount);
+    }
+    private void UpdateStepCount(int count)
+    {
+        if (_textStepCount != null) _textStepCount.text = count.ToString();
+    }
+    private void ToggleGhost()
+    {
+        GhostEnabled = !GhostEnabled;
+        if (_textGhost != null) _textGhost.color = GhostEnabled ? _textActiveColor : _textInactiveColor;
+        OnGhostChanged?.Invoke();
     }
 
     public void SelectTool(NoteMatrixTool tool)
@@ -137,6 +197,8 @@ public class NoteMatrixToolbarUI : MonoBehaviour
 
     private void HandleScaleSelected(MidiRootNote root, MusicalScale scale)
     {
+        CurrentRoot = root;
+        CurrentScale = scale;
         UpdateScaleText(scale);
         OnScaleChanged?.Invoke(root, scale);
     }

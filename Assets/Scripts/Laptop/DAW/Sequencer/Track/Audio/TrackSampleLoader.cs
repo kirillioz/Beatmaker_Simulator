@@ -16,20 +16,17 @@ public class TrackSampleLoader : MonoBehaviour
 
         CancelLoading();
 
-        if (controlsUI != null)
-            controlsUI.SetSampleName(node.Name);
-
         _loadAudioCoroutine = StartCoroutine(
             AudioFileLoader.LoadAudioClip(node.FullPath, clip =>
             {
-                _loadAudioCoroutine = null;
-
                 if (clip == null)
                     return;
 
                 audioPlayer.SetClip(clip, node.Name, isOwnedInstance: true);
+                if (controlsUI != null)
+                    controlsUI.SetSampleName(node.Name);
                 onLoaded?.Invoke(clip);
-            })
+            }, () => _loadAudioCoroutine = null)
         );
     }
 

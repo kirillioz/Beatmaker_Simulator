@@ -61,9 +61,7 @@ public class PatternNoteService
         if (snapTicks <= 1) return rawTick;
 
         // Ближайший индекс чтобы примагнитить
-        int nearestIndex = Mathf.RoundToInt(rawTick / (float)snapTicks);
-
-        return nearestIndex * snapTicks;
+        return rawTick / snapTicks * snapTicks;
     }
 
 
@@ -90,7 +88,8 @@ public class PatternNoteService
 
         int startTick = SnapTick(rawTick, snapMode);
 
-        if (startTick >= totalTicks) return false;
+        if (startTick >= totalTicks || durationTicks <= 0 || midiNote < 0 || midiNote > 127) return false;
+        durationTicks = Mathf.Min(durationTicks, totalTicks - startTick);
 
         if (FindNoteIndexAt(track, startTick, midiNote) != -1) return false;
 

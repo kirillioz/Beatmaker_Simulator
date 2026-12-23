@@ -1,5 +1,6 @@
 using UnityEngine;
 using System.IO;
+using System;
 
 public static class BrowserFileSystemScanner
 {
@@ -19,9 +20,28 @@ public static class BrowserFileSystemScanner
 
     private static void PopulateNode(BrowserNode parentNode)
     {
-        string[] subDirectories = Directory.GetDirectories(parentNode.FullPath);
+        string[] subDirectories;
+        string[] files;
+        try
+        {
+            subDirectories = Directory.GetDirectories(parentNode.FullPath);
+            files = Directory.GetFiles(parentNode.FullPath);
+        }
+        catch (Exception exception) when (exception is IOException || exception is UnauthorizedAccessException)
+        {
+            Debug.LogWarning($"Cannot read sample folder {parentNode.FullPath}: {exception.Message}");
+            return;
+        }
         foreach (string dirPath in subDirectories)
         { 
+            try
+            {
+                if ((File.GetAttributes(dirPath) & FileAttributes.ReparsePoint) != 0) continue;
+            }
+            catch (Exception exception) when (exception is IOException || exception is UnauthorizedAccessException)
+            {
+                continue;
+            }
             string dirName = Path.GetFileName(dirPath);
 
             if (dirName.Contains("???") || dirName.Contains("LOCKED"))
@@ -42,7 +62,6 @@ public static class BrowserFileSystemScanner
             PopulateNode(folderNode);
         }
 
-        string[] files = Directory.GetFiles(parentNode.FullPath);
         foreach (string filepath in files)
         {
             string extention = Path.GetExtension(filepath).ToLower(); 

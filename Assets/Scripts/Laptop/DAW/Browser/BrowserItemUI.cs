@@ -4,7 +4,8 @@ using UnityEngine.UI;
 using System;
 using UnityEngine.EventSystems;
 
-public class BrowserItemUI : MonoBehaviour, IDragHandler, IBeginDragHandler, IEndDragHandler
+public class BrowserItemUI : MonoBehaviour, IDragHandler, IBeginDragHandler, IEndDragHandler,
+    IPointerEnterHandler, IPointerExitHandler
 {
     [SerializeField] private TextMeshProUGUI _sampleName;
     [SerializeField] private Button _sampleButton;
@@ -51,6 +52,21 @@ public class BrowserItemUI : MonoBehaviour, IDragHandler, IBeginDragHandler, IEn
         _sampleButton.onClick.RemoveAllListeners();
     }
 
+
+    public void OnPointerEnter(PointerEventData eventData)
+    {
+        if (_node == null) return;
+        string hint = _node.NodeType switch
+        {
+            BrowserNodeType.AudioFile => "Клик: слушать · перетащить в секвенсор",
+            BrowserNodeType.LockedFolder => _node.LockDescription,
+            _ => "Клик: свернуть или раскрыть папку"
+        };
+        UIHintBus.ShowHint(this, hint);
+    }
+
+    public void OnPointerExit(PointerEventData eventData) => UIHintBus.ClearHint(this);
+    private void OnDisable() => UIHintBus.ClearHint(this);
 
     public void OnBeginDrag(PointerEventData eventData)
     {

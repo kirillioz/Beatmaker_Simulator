@@ -7,6 +7,7 @@ public struct NoteData
     public int midiNote; // номер клавиши 0..127
     public float velocity;
     public float pan;
+    public float finePitch;
 
     public NoteData(int startTick, int durationTicks, int midiNote, float velocity = 0.8f, float pan = 0f)
     {
@@ -15,5 +16,6 @@ public struct NoteData
         this.midiNote = midiNote;
         this.velocity = velocity;
         this.pan = pan;
+        finePitch = 0f;
     }
 }

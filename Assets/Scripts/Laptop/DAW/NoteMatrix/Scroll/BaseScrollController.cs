@@ -8,7 +8,7 @@ public abstract class BaseScrollController : MonoBehaviour, IScrollHandler
     [SerializeField] protected float _baseStep = 18f;
     [SerializeField] private float _ctrlMultiplier = 4f; // Во сколько раз ускоряемся с зажатым Ctrl
 
-    public void OnScroll(PointerEventData eventData)
+    public virtual void OnScroll(PointerEventData eventData)
     {
         // 1. Получаем направление скролла (-1 или 1)
         float direction = Mathf.Sign(eventData.scrollDelta.y);

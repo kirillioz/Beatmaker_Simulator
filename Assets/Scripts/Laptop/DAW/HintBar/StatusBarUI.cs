@@ -7,37 +7,24 @@ public class StatusBarUI : MonoBehaviour
     [SerializeField] private TextMeshProUGUI _hintText;
     [SerializeField] private string _defaultText = "Ready";
 
-    private void Start()
-    {
-        ResetHint(); 
-    }
-
     private void OnEnable()
     {
-        UIHintBus.OnHintIdShown += OnHintIdReseived;
-        UIHintBus.OnHintShown += OnCustomHintReseived;
-        UIHintBus.OnHintCleared += ResetHint;
+        UIHintBus.Changed += Refresh;
+        Refresh();
     }
 
     private void OnDisable()
     {
-        UIHintBus.OnHintIdShown -= OnHintIdReseived;
-        UIHintBus.OnHintShown -= OnCustomHintReseived;
-        UIHintBus.OnHintCleared -= ResetHint;
+        UIHintBus.Changed -= Refresh;
     }
 
-    private void OnHintIdReseived(HintID id)
+    private void Refresh()
     {
-        _hintText.text = _database.GetHint(id);
-    }
-
-    private void OnCustomHintReseived(string text)
-    {
-        _hintText.text = text;
-    }
-
-    private void ResetHint()
-    {
-        _hintText.text = _defaultText;
+        if (_hintText == null) return;
+        string text = UIHintBus.CurrentText;
+        if (UIHintBus.CurrentId != HintID.None && _database != null)
+            text = _database.GetHint(UIHintBus.CurrentId);
+        if (string.IsNullOrEmpty(text)) text = _defaultText;
+        if (_hintText.text != text) _hintText.text = text;
     }
 }

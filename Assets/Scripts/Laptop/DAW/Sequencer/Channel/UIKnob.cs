@@ -10,7 +10,9 @@ using UnityEngine.InputSystem;
 /// </summary>
 public class UIKnob : MonoBehaviour,
     IPointerDownHandler,
+    IBeginDragHandler,
     IDragHandler,
+    IEndDragHandler,
     IPointerClickHandler,
     IPointerEnterHandler,
     IPointerExitHandler
@@ -40,6 +42,9 @@ public class UIKnob : MonoBehaviour,
     [SerializeField] private KnobDisplayMode _displayMode = KnobDisplayMode.Percent;
 
     private float _dragAccumulator;
+    private bool _hovered;
+    private bool _dragging;
+    private int _lastHintValue;
     private float _currentValue = float.MinValue;
 
     public float CurrentValue => _currentValue;
@@ -57,6 +62,19 @@ public class UIKnob : MonoBehaviour,
         _dragAccumulator = _currentValue;
     }
 
+    public void OnBeginDrag(PointerEventData eventData)
+    {
+        if (eventData.button != PointerEventData.InputButton.Left) return;
+        _dragging = true;
+        UpdateHint(force: true);
+    }
+
+    public void OnEndDrag(PointerEventData eventData)
+    {
+        if (eventData.button != PointerEventData.InputButton.Left) return;
+        EndDrag();
+    }
+
     public void OnDrag(PointerEventData eventData)
     {
         if (eventData.button != PointerEventData.InputButton.Left) return;
@@ -72,7 +90,7 @@ public class UIKnob : MonoBehaviour,
         _dragAccumulator = Mathf.Clamp(_dragAccumulator, _minValue, _maxValue);
 
         SetValue(_dragAccumulator);
-        UIHintBus.ShowHint(GetFormattedHint());
+        UpdateHint();
     }
 
     public void OnPointerClick(PointerEventData eventData)
@@ -86,7 +104,7 @@ public class UIKnob : MonoBehaviour,
             SetValue(_defaultValue);
         }
 
-        UIHintBus.ShowHint(GetFormattedHint());
+        UpdateHint(force: true);
     }
 
     public void SetValue(float newValue, bool notify = true)
@@ -123,12 +141,43 @@ public class UIKnob : MonoBehaviour,
 
     public void OnPointerEnter(PointerEventData eventData)
     {
-        UIHintBus.ShowHint(GetFormattedHint());
+        _hovered = true;
+        UpdateHint(force: true);
     }
 
     public void OnPointerExit(PointerEventData eventData)
     {
-        UIHintBus.ClearHint();
+        ClearHover();
+    }
+
+    private void OnDisable()
+    {
+        ClearHover();
+        EndDrag();
+    }
+
+    private void EndDrag()
+    {
+        _dragging = false;
+        UIHintBus.EndDragHint(this);
+    }
+
+    private void ClearHover()
+    {
+        _hovered = false;
+        UIHintBus.ClearHint(this);
+    }
+
+    private void UpdateHint(bool force = false)
+    {
+        if (!_hovered && !_dragging) return;
+        int precision = _displayMode == KnobDisplayMode.Semitones ? 1 : 100;
+        int displayValue = Mathf.RoundToInt(_currentValue * precision);
+        if (!force && displayValue == _lastHintValue) return;
+        _lastHintValue = displayValue;
+        string text = GetFormattedHint();
+        if (_hovered) UIHintBus.ShowHint(this, text);
+        if (_dragging) UIHintBus.ShowDragHint(this, text);
     }
 
     private string GetFormattedHint()

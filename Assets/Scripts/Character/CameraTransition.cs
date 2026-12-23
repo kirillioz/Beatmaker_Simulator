@@ -24,9 +24,12 @@ public class CameraTransition : MonoBehaviour
 
     public void MoveTo(Transform target, bool isBusy)
     {
+        if (target == null || _cameraTransform == null || _firstPersonController == null) return;
+        if (_currentRoutine != null)
+            StopCoroutine(_currentRoutine);
         _isParallaxActive = false;
         _firstPersonController.SetBusyState(isBusy);
-        StartCoroutine(TransitionRoutine(target, isBusy));
+        _currentRoutine = StartCoroutine(TransitionRoutine(target, isBusy));
     }
 
 
@@ -36,9 +39,10 @@ public class CameraTransition : MonoBehaviour
         Vector3 startPos = _cameraTransform.position;
         Quaternion startRot = _cameraTransform.rotation;
 
-        while (elapsed < 1f)
+        while (elapsed < 1f && target != null)
         {
-            elapsed += Time.deltaTime * _transitionSpeed;
+            elapsed += Time.deltaTime * Mathf.Max(0.01f, _transitionSpeed);
+            if (Time.deltaTime <= 0f) elapsed += Time.unscaledDeltaTime * Mathf.Max(0.01f, _transitionSpeed);
 
             _cameraTransform.position = Vector3.Lerp(startPos, target.position, elapsed);
             _cameraTransform.rotation = Quaternion.Slerp(startRot, target.rotation, elapsed);
@@ -46,6 +50,8 @@ public class CameraTransition : MonoBehaviour
             yield return null;
         }
 
+        _currentRoutine = null;
+        if (target == null) yield break;
         _cameraTransform.position = target.position;
         _cameraTransform.rotation = target.rotation;
 
@@ -56,11 +62,19 @@ public class CameraTransition : MonoBehaviour
         }
     }
 
+    private void OnDisable()
+    {
+        if (_currentRoutine != null) StopCoroutine(_currentRoutine);
+        _currentRoutine = null;
+        _isParallaxActive = false;
+    }
+
     private void LateUpdate()
     {
         if (!_isParallaxActive) return;
 
-        Vector2 mousePos = UnityEngine.InputSystem.Mouse.current.position.ReadValue();
+        if (Mouse.current == null || Screen.width <= 0 || Screen.height <= 0) return;
+        Vector2 mousePos = Mouse.current.position.ReadValue();
 
         float normX = (mousePos.x / Screen.width - 0.5f) * 2f;
         float normY = (mousePos.y / Screen.height - 0.5f) * 2f;

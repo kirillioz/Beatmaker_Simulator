@@ -88,9 +88,9 @@ public class DAWMetronome : MonoBehaviour
     private void Update()
     {
         // Горячая клавиша метронома
-        if (!UIInputFocusGuard.IsTextInputFocused() &&
-            Keyboard.current != null &&
-            Keyboard.current.mKey.wasPressedThisFrame)
+        if (Keyboard.current != null &&
+            Keyboard.current.mKey.wasPressedThisFrame &&
+            !UIInputFocusGuard.IsTextInputFocused())
         {
             _isMetronomeEnabled = !_isMetronomeEnabled;
         }
@@ -105,10 +105,21 @@ public class DAWMetronome : MonoBehaviour
 
         int totalSteps =
             currentPattern?.StepCount ?? PatternData.DEFAULT_STEPS;
+        if (totalSteps <= 0 || _durationSingleStep <= 0 ||
+            double.IsNaN(_durationSingleStep) || double.IsInfinity(_durationSingleStep)) return;
 
-        int swingPercent =
-            currentPattern?.SwingPercent ??
-            PatternData.DEFAULT_SWING_PERCENT;
+        int swingPercent = Mathf.Clamp(
+            currentPattern?.SwingPercent ?? PatternData.DEFAULT_SWING_PERCENT,
+            PatternData.MIN_SWING_PERCENT, PatternData.MAX_SWING_PERCENT);
+
+        // After a long editor pause or stall, discard missed ticks instead of
+        // scheduling a burst of old notes in one frame.
+        if (currentDsp - _nextBeatDspTime > 0.5 || currentDsp - _nextVisualStepDspTime > 0.5)
+        {
+            _nextBeatDspTime = currentDsp + LOOKAHEAD_TIME;
+            _nextVisualStepDspTime = _nextBeatDspTime;
+            _visualStep = _currentStep;
+        }
 
         while (currentDsp + LOOKAHEAD_TIME >= _nextBeatDspTime)
         {
@@ -153,7 +164,8 @@ public class DAWMetronome : MonoBehaviour
 
     private void UpdateBpm(float newBpm)
     {
-        _bpm = newBpm;
+        if (float.IsNaN(newBpm) || float.IsInfinity(newBpm) || newBpm <= 0f) return;
+        _bpm = Mathf.Clamp(newBpm, 1f, 2000f);
         _durationSingleBeat = 60.0 / _bpm;
         _durationSingleStep = 15.0 / _bpm;
     }

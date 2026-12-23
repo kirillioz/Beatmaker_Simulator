@@ -4,7 +4,8 @@ using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
 using UnityEngine.UI;
 
-public class TrackKnob : MonoBehaviour, IPointerClickHandler, IDragHandler, IPointerEnterHandler, IPointerExitHandler
+public class TrackKnob : MonoBehaviour, IPointerClickHandler, IBeginDragHandler, IDragHandler,
+    IEndDragHandler, IPointerEnterHandler, IPointerExitHandler
 {
     [Header("Диапазон значений")]
     [SerializeField] private float _currentValue;
@@ -27,6 +28,8 @@ public class TrackKnob : MonoBehaviour, IPointerClickHandler, IDragHandler, IPoi
 
     public event Action<float> OnValueChanged;
 
+    private bool _hovered;
+    private bool _dragging;
     private int _lastHintValue = -999999;
 
     public float Value => _currentValue;
@@ -40,6 +43,19 @@ public class TrackKnob : MonoBehaviour, IPointerClickHandler, IDragHandler, IPoi
         {
             OnValueChanged?.Invoke(_currentValue);
         }
+    }
+
+    public void OnBeginDrag(PointerEventData eventData)
+    {
+        if (eventData.button != PointerEventData.InputButton.Left) return;
+        _dragging = true;
+        UpdateHintThrottled(force: true);
+    }
+
+    public void OnEndDrag(PointerEventData eventData)
+    {
+        if (eventData.button != PointerEventData.InputButton.Left) return;
+        EndDrag();
     }
 
     public void OnDrag(PointerEventData eventData)
@@ -84,11 +100,14 @@ public class TrackKnob : MonoBehaviour, IPointerClickHandler, IDragHandler, IPoi
 
     private void UpdateHintThrottled(bool force = false)
     {
+        if (!_hovered && !_dragging) return;
         int currentInt = Mathf.RoundToInt(_currentValue * 100f);
         if (force || currentInt != _lastHintValue)
         {
             _lastHintValue = currentInt;
-            UIHintBus.ShowHint(GetFormattedHint());
+            string text = GetFormattedHint();
+            if (_hovered) UIHintBus.ShowHint(this, text);
+            if (_dragging) UIHintBus.ShowDragHint(this, text);
         }
     }
 
@@ -111,13 +130,31 @@ public class TrackKnob : MonoBehaviour, IPointerClickHandler, IDragHandler, IPoi
 
     public void OnPointerEnter(PointerEventData eventData)
     {
-        _lastHintValue = Mathf.RoundToInt(_currentValue * 100f);
-        UIHintBus.ShowHint(GetFormattedHint());
+        _hovered = true;
+        UpdateHintThrottled(force: true);
     }
 
     public void OnPointerExit(PointerEventData eventData)
     {
-        UIHintBus.ClearHint();
+        ClearHover();
+    }
+
+    private void OnDisable()
+    {
+        ClearHover();
+        EndDrag();
+    }
+
+    private void EndDrag()
+    {
+        _dragging = false;
+        UIHintBus.EndDragHint(this);
+    }
+
+    private void ClearHover()
+    {
+        _hovered = false;
+        UIHintBus.ClearHint(this);
     }
 
     private void OnValidate()

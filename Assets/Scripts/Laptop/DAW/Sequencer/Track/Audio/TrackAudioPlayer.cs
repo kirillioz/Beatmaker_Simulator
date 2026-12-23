@@ -60,7 +60,11 @@ public class TrackAudioPlayer : MonoBehaviour
         _currentSampleName = sampleName ?? string.Empty;
 
         if (_currentAudioClip != null)
+        {
             AudioClipReferenceRegistry.Acquire(_currentAudioClip, isOwnedInstance);
+            if (_isReversed)
+                _reversedClip = GenerateReversedClip(_currentAudioClip);
+        }
     }
 
     private void ReleaseCurrentClip()
@@ -80,6 +84,20 @@ public class TrackAudioPlayer : MonoBehaviour
         _voicePlayer.PlayScheduled(ActiveClip, dspTime);
     }
 
+    public void PlayStepScheduled(double dspTime, double duration)
+    {
+        if (!_isAudible || _currentAudioClip == null) return;
+        _voicePlayer.PlayScheduled(ActiveClip, dspTime, 0f, duration);
+    }
+
+    public void PlayNoteScheduled(NoteData note, double dspTime, double duration, SamplePlaybackMode mode)
+    {
+        if (!_isAudible || _currentAudioClip == null) return;
+        _voicePlayer.PlayScheduled(ActiveClip, dspTime,
+            note.midiNote - _rootNote + note.finePitch / 100f,
+            mode == SamplePlaybackMode.FullSample ? double.PositiveInfinity : duration, note.velocity, note.pan);
+    }
+
     public void PlayImmediate()
     {
         if (!_isAudible || _currentAudioClip == null) return;
@@ -95,6 +113,7 @@ public class TrackAudioPlayer : MonoBehaviour
     public void ApplySettings(TrackSettings settings)
     {
         if (settings == null) return;
+        _voicePlayer.SetEnvelopes(settings);
         _voicePlayer.SetVolume(settings.outVolume);
         _voicePlayer.SetPan(settings.pan);
 
@@ -114,6 +133,7 @@ public class TrackAudioPlayer : MonoBehaviour
 
     public void SetVolume(float volume) => _voicePlayer.SetVolume(volume);
     public void SetPan(float pan) => _voicePlayer.SetPan(pan);
+    public void SetEnvelopes(TrackSettings settings) => _voicePlayer.SetEnvelopes(settings);
 
     public void SetPitch(float pitch)
     {

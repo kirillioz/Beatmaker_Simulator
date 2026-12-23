@@ -3,7 +3,8 @@ using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
 
-public abstract class BaseKnob : MonoBehaviour, IPointerClickHandler, IDragHandler, IPointerExitHandler, IPointerEnterHandler, IPointerDownHandler
+public abstract class BaseKnob : MonoBehaviour, IPointerClickHandler, IBeginDragHandler, IDragHandler,
+    IEndDragHandler, IPointerExitHandler, IPointerEnterHandler, IPointerDownHandler
 {
     public enum KnobDisplayMode
     {
@@ -36,7 +37,9 @@ public abstract class BaseKnob : MonoBehaviour, IPointerClickHandler, IDragHandl
 
     private float _currentValue;
     private float _dragAccumulator;
-    private string _lastHintText;
+    private int _lastHintValue;
+    private bool _hovered;
+    private bool _dragging;
     private bool _hasBeenInitialized;
 
     public event Action<float> OnValueChanged;
@@ -51,6 +54,19 @@ public abstract class BaseKnob : MonoBehaviour, IPointerClickHandler, IDragHandl
         }
 
         _dragAccumulator = _currentValue;
+    }
+
+    public void OnBeginDrag(PointerEventData eventData)
+    {
+        if (eventData.button != PointerEventData.InputButton.Left) return;
+        _dragging = true;
+        UpdateHint(force: true);
+    }
+
+    public void OnEndDrag(PointerEventData eventData)
+    {
+        if (eventData.button != PointerEventData.InputButton.Left) return;
+        EndDrag();
     }
 
     public void OnDrag(PointerEventData eventData)
@@ -86,13 +102,31 @@ public abstract class BaseKnob : MonoBehaviour, IPointerClickHandler, IDragHandl
 
     public void OnPointerEnter(PointerEventData eventData)
     {
+        _hovered = true;
         UpdateHint(force: true);
     }
 
     public void OnPointerExit(PointerEventData eventData)
     {
-        UIHintBus.ClearHint();
-        _lastHintText = null;
+        ClearHover();
+    }
+
+    private void OnDisable()
+    {
+        ClearHover();
+        EndDrag();
+    }
+
+    private void EndDrag()
+    {
+        _dragging = false;
+        UIHintBus.EndDragHint(this);
+    }
+
+    private void ClearHover()
+    {
+        _hovered = false;
+        UIHintBus.ClearHint(this);
     }
 
     public void OnPointerDown(PointerEventData eventData)
@@ -175,11 +209,14 @@ public abstract class BaseKnob : MonoBehaviour, IPointerClickHandler, IDragHandl
 
     private void UpdateHint(bool force = false)
     {
-        string currentHint = GetFormattedHint();
-
-        if (!force && currentHint == _lastHintText) return;
-
-        _lastHintText = currentHint;
-        UIHintBus.ShowHint(currentHint);
+        if (!_hovered && !_dragging) return;
+        int precision = _displayMode == KnobDisplayMode.PercentValue ||
+                        _displayMode == KnobDisplayMode.Semitones ? 1 : 100;
+        int displayValue = Mathf.RoundToInt(_currentValue * precision);
+        if (!force && displayValue == _lastHintValue) return;
+        _lastHintValue = displayValue;
+        string text = GetFormattedHint();
+        if (_hovered) UIHintBus.ShowHint(this, text);
+        if (_dragging) UIHintBus.ShowDragHint(this, text);
     }
 }

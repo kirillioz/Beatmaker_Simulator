@@ -31,12 +31,9 @@ public class DAWTransportController : MonoBehaviour
 
     private void Update()
     {
-        // Не обрабатываем горячие клавиши во время ввода текста.
-        if (UIInputFocusGuard.IsTextInputFocused())
-            return;
-
         if (Keyboard.current != null &&
-            Keyboard.current.spaceKey.wasPressedThisFrame)
+            Keyboard.current.spaceKey.wasPressedThisFrame &&
+            !UIInputFocusGuard.IsTextInputFocused())
         {
             Play();
         }

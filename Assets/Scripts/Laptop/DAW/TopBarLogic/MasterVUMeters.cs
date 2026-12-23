@@ -22,9 +22,15 @@ public class MasterVUMeters : MonoBehaviour
 
     private float _currentLeftLevel = 0f;
     private float _currentRightLevel = 0f;
+    private float _elapsed;
+    private const float RefreshInterval = 1f / 30f;
 
     private void Update()
     {
+        _elapsed += Time.unscaledDeltaTime;
+        if (_elapsed < RefreshInterval) return;
+        float deltaTime = _elapsed;
+        _elapsed = 0f;
         // 1. Считываем звук: 0 = Левый канал, 1 = Правый канал
         float targetLeft = CalculateChannelPeak(0);
         float targetRight = CalculateChannelPeak(1);
@@ -33,13 +39,13 @@ public class MasterVUMeters : MonoBehaviour
         if (targetLeft > _currentLeftLevel)
             _currentLeftLevel = targetLeft;
         else
-            _currentLeftLevel = Mathf.MoveTowards(_currentLeftLevel, 0f, _fallSpeed * Time.unscaledDeltaTime);
+            _currentLeftLevel = Mathf.MoveTowards(_currentLeftLevel, 0f, _fallSpeed * deltaTime);
 
         // 3. Правая полоска: мгновенный удар вверх, плавный спуск вниз
         if (targetRight > _currentRightLevel)
             _currentRightLevel = targetRight;
         else
-            _currentRightLevel = Mathf.MoveTowards(_currentRightLevel, 0f, _fallSpeed * Time.unscaledDeltaTime);
+            _currentRightLevel = Mathf.MoveTowards(_currentRightLevel, 0f, _fallSpeed * deltaTime);
 
         // 4. Применяем к UI (значение от 0 до 1)
         if (_leftMeter != null) _leftMeter.fillAmount = _currentLeftLevel;
@@ -65,6 +71,7 @@ public class MasterVUMeters : MonoBehaviour
 
     private void OnDisable()
     {
+        _elapsed = 0f;
         _currentLeftLevel = 0f;
         _currentRightLevel = 0f;
         if (_leftMeter != null) _leftMeter.fillAmount = 0f;

@@ -3204,6 +3204,7 @@ GameObject:
   - component: {fileID: 1560762232222357513}
   - component: {fileID: 9155210747101704034}
   - component: {fileID: 6532728184053401383}
+  - component: {fileID: 680000000000002000}
   m_Layer: 0
   m_Name: Btn_Options
   m_TagString: Untagged
@@ -17483,3 +17484,17 @@ MonoBehaviour:
   m_FillOrigin: 0
   m_UseSpriteMesh: 0
   m_PixelsPerUnitMultiplier: 1
+--- !u!114 &680000000000002000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2059777505991156987}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e2986c61833508042bb566a997bf0327, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: Assembly-CSharp::UIHintTrigger
+  _hintId: 0
+  _text: "\u041c\u0435\u043d\u044e \u0434\u043e\u0440\u043e\u0436\u043a\u0438 \u00b7 \u043e\u0447\u0438\u0441\u0442\u0438\u0442\u044c, \u043a\u043b\u043e\u043d\u0438\u0440\u043e\u0432\u0430\u0442\u044c, \u0443\u0434\u0430\u043b\u0438\u0442\u044c"

@@ -1,5 +1,6 @@
 using UnityEngine;
 using UnityEngine.UI;
+using TMPro;
 
 public class TrackContextMenuUI : MonoBehaviour, ICloseable
 {
@@ -13,17 +14,53 @@ public class TrackContextMenuUI : MonoBehaviour, ICloseable
     [Tooltip("Отступ от нижнего края экрана (высота нижней статус-панели с часами и Ready)")]
     [SerializeField] private float _bottomPadding = 65f;
 
-    private bool _isOpen = false;
     private TrackRow _currentTargetTrack;
 
-    public static TrackContextMenuUI Instance { get; private set; }
+    private static TrackContextMenuUI _instance;
+    public static TrackContextMenuUI Instance
+    {
+        get
+        {
+            if (_instance == null)
+                _instance = FindFirstObjectByType<TrackContextMenuUI>(FindObjectsInactive.Include);
+            return _instance;
+        }
+    }
 
     private void Awake()
     {
-        if (Instance == null) Instance = this;
-        else Destroy(gameObject);
+        if (_instance == null) _instance = this;
+        else if (_instance != this) { Destroy(gameObject); return; }
 
-        gameObject.SetActive(false);
+        ApplyDawStyle();
+    }
+
+    private void ApplyDawStyle()
+    {
+        if (_menuPanel != null)
+        {
+            if (_menuPanel.GetComponent<CanvasRenderer>() == null)
+                _menuPanel.gameObject.AddComponent<CanvasRenderer>();
+            Image background = _menuPanel.GetComponent<Image>();
+            if (background == null) background = _menuPanel.gameObject.AddComponent<Image>();
+            background.color = new Color(0.055f, 0.065f, 0.065f, 1f);
+        }
+        StyleButton(_clearButton);
+        StyleButton(_cloneButton);
+        StyleButton(_deleteButton);
+    }
+
+    private static void StyleButton(Button button)
+    {
+        if (button == null) return;
+        if (button.image != null) button.image.color = new Color(0.12f, 0.15f, 0.15f, 1f);
+        ColorBlock colors = button.colors;
+        colors.normalColor = Color.white;
+        colors.highlightedColor = new Color(0.7f, 1f, 0.65f);
+        colors.pressedColor = new Color(0.45f, 0.75f, 0.4f);
+        button.colors = colors;
+        foreach (TMP_Text text in button.GetComponentsInChildren<TMP_Text>(true))
+            text.color = new Color(0.35f, 0.95f, 0.15f);
     }
 
     private void OnEnable()
@@ -55,7 +92,6 @@ public class TrackContextMenuUI : MonoBehaviour, ICloseable
         UpdateCloneButtonInteractable(targetTrack.RootNoteStatus);
 
         gameObject.SetActive(true);
-        _isOpen = true;
 
         // Принудительно пересчитываем размеры меню, чтобы знать его точную высоту.
         LayoutRebuilder.ForceRebuildLayoutImmediate(_menuPanel);
@@ -113,7 +149,6 @@ public class TrackContextMenuUI : MonoBehaviour, ICloseable
     {
         UnsubscribeFromCurrentTarget();
 
-        _isOpen = false;
         _currentTargetTrack = null;
         gameObject.SetActive(false);
 

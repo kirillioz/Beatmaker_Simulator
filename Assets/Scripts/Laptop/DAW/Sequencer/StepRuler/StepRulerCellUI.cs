@@ -7,7 +7,7 @@ using UnityEngine.EventSystems;
 /// Представляет одно деление (ячейку) на таймлайн-линейке секвенсора.
 /// Отвечает исключительно за отображение засечки и номера долей (SRP).
 /// </summary>
-public class StepRulerCellUI : MonoBehaviour, IPointerClickHandler
+public class StepRulerCellUI : MonoBehaviour, IPointerClickHandler, IPointerEnterHandler, IPointerExitHandler
 {
     [Header("UI Elements")]
     [SerializeField] private TextMeshProUGUI _text;
@@ -63,6 +63,15 @@ public class StepRulerCellUI : MonoBehaviour, IPointerClickHandler
             _onClickedCallback?.Invoke(_index);
         }
     }
+
+    public void OnPointerEnter(PointerEventData eventData)
+    {
+        if (_onClickedCallback != null)
+            UIHintBus.ShowHint(this, "Клик — перейти к этому шагу");
+    }
+
+    public void OnPointerExit(PointerEventData eventData) => UIHintBus.ClearHint(this);
+    private void OnDisable() => UIHintBus.ClearHint(this);
 
     private void SetTickHeight(float height)
     {

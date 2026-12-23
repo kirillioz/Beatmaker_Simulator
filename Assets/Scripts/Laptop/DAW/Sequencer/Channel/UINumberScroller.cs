@@ -20,7 +20,6 @@ public class UINumberScroller : MonoBehaviour, IPointerDownHandler, IDragHandler
 
     private void Awake()
     {
-        CacheInitialized();
         UpdateText();
     }
 
@@ -96,6 +95,7 @@ public class UINumberScroller : MonoBehaviour, IPointerDownHandler, IDragHandler
 
     private void UpdateText()
     {
+        CacheInitialized();
         if (_textMixerNumber != null) _textMixerNumber.text = _channelNamesCache[_currentChannel];
     }
 }

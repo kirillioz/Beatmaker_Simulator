@@ -68,6 +68,7 @@ public class PatternData
         PatternTrackData trackData = _tracks[trackIndex];
         Array.Clear(trackData.steps, 0, trackData.steps.Length);
         trackData.ClearAllNotes();
+        trackData.SetMatrixMode(false);
     }
 
     /// <summary>

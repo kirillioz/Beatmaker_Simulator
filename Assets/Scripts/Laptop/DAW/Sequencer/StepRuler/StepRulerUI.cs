@@ -20,6 +20,8 @@ public class StepRulerUI : MonoBehaviour
     public static event Action<int> OnStepSeekRequested;
     public static event Action OnRulerUpdated;
 
+    public static void RequestSeek(int stepIndex) => OnStepSeekRequested?.Invoke(stepIndex);
+
     private void Awake()
     {
         for (int i = 0; i < CELL_LIMIT; i++)

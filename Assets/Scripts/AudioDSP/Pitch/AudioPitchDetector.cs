@@ -8,6 +8,7 @@ public static class AudioPitchDetector
     // Минимальный интервал между началами чтения соседних окон.
     // При значении 0.05 сек целевая частота составляет примерно 20 окон в секунду.
     private const double MIN_WINDOW_INTERVAL_SECONDS = 0.05d;
+    private const int MAX_ANALYSIS_WINDOWS = 32;
 
     private static readonly ProfilerMarker ReadWindowMarker =
         new("PitchDetection.ReadAudioWindow");
@@ -40,7 +41,8 @@ public static class AudioPitchDetector
         int sampleRate = clip.frequency;
 
         AudioSampleAnalyzer sampleAnalyzer = new();
-        int windowCount = sampleAnalyzer.GetWindowCount(sampleCount);
+        int availableWindows = sampleAnalyzer.GetWindowCount(sampleCount);
+        int windowCount = Math.Min(availableWindows, MAX_ANALYSIS_WINDOWS);
 
         if (windowCount <= 0)
             return PitchDetectionResult.Failed;
@@ -69,8 +71,11 @@ public static class AudioPitchDetector
 
                 cancellationToken.ThrowIfCancellationRequested();
 
+                // Spread a bounded number of windows across long clips.
+                int sourceWindow = windowCount <= 1 ? 0 :
+                    (int)((long)windowIndex * (availableWindows - 1) / (windowCount - 1));
                 int startSample = sampleAnalyzer.GetWindowStartSample(
-                    windowIndex,
+                    sourceWindow,
                     sampleCount
                 );
 

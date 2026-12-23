@@ -33,6 +33,9 @@ public class ChannelSettingsUI : MonoBehaviour, ICloseable
     [SerializeField] private NoteMatrixUI _noteMatrixUI;
 
     private TrackRow _currentTrack;
+    private GameObject _samplePage;
+    [SerializeField] private SampleEnvelopeSceneUI _sceneEnvelope;
+    private TMP_Text _pageTitle;
     private static ChannelSettingsUI _instance;
 
     public TrackRow CurrentTrack => _currentTrack;
@@ -60,7 +63,102 @@ public class ChannelSettingsUI : MonoBehaviour, ICloseable
         if (_btnExit != null)
             _btnExit.onClick.AddListener(Close);
 
+        CreateSamplePages();
         gameObject.SetActive(false);
+    }
+
+    private void CreateSamplePages()
+    {
+        if (_waveformUI == null) return;
+        RectTransform wave = (RectTransform)_waveformUI.transform;
+        CreatePageButton(wave, "SMP", new Vector2(48f, 20f), new Vector2(-54f, 4f),
+            new Vector2(1f, 0f), () => ShowSamplePage("SAMPLE"));
+        CreatePageButton(wave, "ENV", new Vector2(48f, 20f), new Vector2(-4f, 4f),
+            new Vector2(1f, 0f), () => ShowSamplePage("ENVELOPE"));
+
+        _samplePage = new GameObject("Sample Pages", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
+        RectTransform page = (RectTransform)_samplePage.transform;
+        page.SetParent(transform, false);
+        page.anchorMin = Vector2.zero; page.anchorMax = Vector2.one;
+        page.offsetMin = page.offsetMax = Vector2.zero;
+        _samplePage.GetComponent<Image>().color = new Color(0.065f, 0.075f, 0.08f, 1f);
+        CreatePageButton(page, "<", new Vector2(28f, 24f), new Vector2(5f, -5f),
+            new Vector2(0f, 1f), ReturnToChannel);
+        CreatePageButton(page, "X", new Vector2(28f, 24f), new Vector2(-5f, -5f),
+            new Vector2(1f, 1f), Close);
+        GameObject title = new GameObject("Page Title", typeof(RectTransform), typeof(CanvasRenderer),
+            typeof(TextMeshProUGUI));
+        RectTransform titleRect = (RectTransform)title.transform;
+        titleRect.SetParent(page, false);
+        titleRect.anchorMin = new Vector2(0f, 1f); titleRect.anchorMax = new Vector2(1f, 1f);
+        titleRect.pivot = new Vector2(0.5f, 1f);
+        titleRect.sizeDelta = new Vector2(-80f, 30f);
+        titleRect.anchoredPosition = new Vector2(0f, -4f);
+        _pageTitle = title.GetComponent<TMP_Text>();
+        if (_sampleNameText != null) _pageTitle.font = _sampleNameText.font;
+        _pageTitle.fontSize = 18f;
+        _pageTitle.alignment = TextAlignmentOptions.MidlineLeft;
+        _pageTitle.color = new Color(0.3f, 0.95f, 0.15f);
+        _pageTitle.raycastTarget = false;
+        _samplePage.SetActive(false);
+
+    }
+
+    private void CreatePageButton(RectTransform parent, string caption, Vector2 size,
+        Vector2 position, Vector2 anchor, UnityEngine.Events.UnityAction action)
+    {
+        GameObject obj = new GameObject(caption, typeof(RectTransform), typeof(CanvasRenderer),
+            typeof(Image), typeof(Button));
+        RectTransform rect = (RectTransform)obj.transform;
+        rect.SetParent(parent, false);
+        rect.anchorMin = rect.anchorMax = anchor;
+        rect.pivot = anchor;
+        rect.sizeDelta = size;
+        rect.anchoredPosition = position;
+        obj.GetComponent<Image>().color = new Color(0.12f, 0.15f, 0.15f, 1f);
+        obj.GetComponent<Button>().onClick.AddListener(action);
+        string hint = caption switch
+        {
+            "SMP" => "Открыть страницу семпла",
+            "ENV" => "Открыть редактор огибающих",
+            "<" => "Вернуться к настройкам канала",
+            _ => "Закрыть настройки канала"
+        };
+        obj.AddComponent<UIHintTrigger>().SetText(hint);
+        GameObject label = new GameObject("Label", typeof(RectTransform), typeof(CanvasRenderer),
+            typeof(TextMeshProUGUI));
+        RectTransform textRect = (RectTransform)label.transform;
+        textRect.SetParent(rect, false);
+        textRect.anchorMin = Vector2.zero; textRect.anchorMax = Vector2.one;
+        textRect.offsetMin = textRect.offsetMax = Vector2.zero;
+        TMP_Text text = label.GetComponent<TMP_Text>();
+        if (_sampleNameText != null) text.font = _sampleNameText.font;
+        text.text = caption;
+        text.fontSize = 14f;
+        text.alignment = TextAlignmentOptions.Center;
+        text.color = new Color(0.3f, 0.95f, 0.15f);
+        text.raycastTarget = false;
+    }
+
+    private void ShowSamplePage(string page)
+    {
+        if (page == "ENVELOPE")
+        {
+            if (_sceneEnvelope == null || _currentTrack == null) return;
+            _sceneEnvelope.Open(_currentTrack, ReturnToChannel, HandleMixerChannelChanged);
+            _sceneEnvelope.transform.SetAsLastSibling();
+            return;
+        }
+        if (_samplePage == null) return;
+        _pageTitle.text = page + "  |  " + (_currentTrack != null ? _currentTrack.CurrentSampleName : "");
+        _samplePage.SetActive(true);
+        _samplePage.transform.SetAsLastSibling();
+    }
+
+    private void ReturnToChannel()
+    {
+        if (_samplePage != null) _samplePage.SetActive(false);
+        if (_sceneEnvelope != null) _sceneEnvelope.gameObject.SetActive(false);
     }
 
     private void OnEnable()
@@ -121,6 +219,7 @@ public class ChannelSettingsUI : MonoBehaviour, ICloseable
         if (track == null)
             return;
 
+        ReturnToChannel();
         UnsubscribeAllKnobs();
 
         if (_backdrop != null)
@@ -186,6 +285,7 @@ public class ChannelSettingsUI : MonoBehaviour, ICloseable
 
     public void Close()
     {
+        ReturnToChannel();
         if (_backdrop != null)
             _backdrop.Hide();
 
@@ -273,8 +373,11 @@ public class ChannelSettingsUI : MonoBehaviour, ICloseable
 
     private void HandleMixerChannelChanged(int newChannel)
     {
-        if (_currentTrack != null)
-            _currentTrack.SetMixerChannel(newChannel);
+        if (_currentTrack == null) return;
+
+        _currentTrack.SetMixerChannel(newChannel);
+        _mixerChannelScroller?.SetChannelNumber(newChannel, notify: false);
+        _sceneEnvelope?.SetMixerChannelNumber(newChannel);
     }
 
     private void HandleReverseClicked()

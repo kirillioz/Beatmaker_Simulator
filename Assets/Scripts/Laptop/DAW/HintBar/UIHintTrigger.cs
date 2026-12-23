@@ -1,24 +1,29 @@
 using UnityEngine;
 using UnityEngine.EventSystems;
 
+[DisallowMultipleComponent]
 public class UIHintTrigger : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler
 {
     [SerializeField] private HintID _hintId;
+    [SerializeField] private string _text;
 
+    public void SetText(string text) => _text = text;
 
     public void OnPointerEnter(PointerEventData eventData)
     {
-        // Debug.Log($"Мышка наведена на {_hintId}");
-        UIHintBus.ShowHint(_hintId);
+        if (!string.IsNullOrEmpty(_text))
+            UIHintBus.ShowHint(this, _text);
+        else if (_hintId != HintID.None)
+            UIHintBus.ShowHint(this, _hintId);
     }
 
     public void OnPointerExit(PointerEventData eventData)
     {
-        UIHintBus.ClearHint();
+        UIHintBus.ClearHint(this);
     }
 
     private void OnDisable()
     {
-        UIHintBus.ClearHint();
+        UIHintBus.ClearHint(this);
     }
 }

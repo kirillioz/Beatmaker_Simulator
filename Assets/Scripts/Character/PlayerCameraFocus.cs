@@ -12,12 +12,12 @@ public class PlayerCameraFocus : MonoBehaviour
     private void Awake()
     {
         if (_mainCamera == null) _mainCamera = GetComponentInChildren<Camera>();
-        else _startFOV = _mainCamera.fieldOfView;
+        if (_mainCamera != null) _startFOV = _mainCamera.fieldOfView;
     }
 
     private void Update()
     {
-        if (Mouse.current == null) return;
+        if (Mouse.current == null || _mainCamera == null) return;
 
         float targetFOV = Mouse.current.rightButton.isPressed ? _zoomFOV : _startFOV;
 
